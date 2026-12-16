@@ -147,7 +147,7 @@ export function DsaLabClient({
         </div>
         <div className="flex gap-2">
           <Button asChild variant="outline" size="sm">
-            <Link href="/practice">
+            <Link href="/practice" prefetch={false}>
               <Terminal className="h-3.5 w-3.5" />
               Practice History
             </Link>

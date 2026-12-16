@@ -31,6 +31,18 @@ export async function middleware(request: NextRequest) {
   const key = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
   if (!url || !key) return response;
 
+  const { pathname, search } = request.nextUrl;
+  const protectedRoute = isProtectedPath(pathname);
+  const authEntryRoute = pathname === "/login" || pathname === "/signup";
+  const hasAuthCookie = request.cookies
+    .getAll()
+    .some((cookie) => cookie.name.startsWith("sb-"));
+
+  // Skip remote Supabase Auth lookup for unauthenticated guests browsing public routes.
+  if (!protectedRoute && !authEntryRoute && !hasAuthCookie) {
+    return response;
+  }
+
   const supabase = createServerClient(url, key, {
     cookies: {
       getAll() {
@@ -46,15 +58,19 @@ export async function middleware(request: NextRequest) {
     },
   });
 
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
-
-  const { pathname, search } = request.nextUrl;
+  let user: { id: string } | null = null;
+  try {
+    const {
+      data: { user: authUser },
+    } = await supabase.auth.getUser();
+    user = authUser;
+  } catch {
+    user = null;
+  }
 
   const buildOriginUrl = (targetPath: string, query?: URLSearchParams) => {
     const host =
-      request.headers.get("x-forwarded-host") ?? request.headers.get("host");
+      request.headers.get("host") ?? request.headers.get("x-forwarded-host");
     const proto =
       request.headers.get("x-forwarded-proto") ??
       request.nextUrl.protocol.replace(/:$/, "");
@@ -73,14 +89,14 @@ export async function middleware(request: NextRequest) {
     return fallbackUrl;
   };
 
-  if (isProtectedPath(pathname) && !user) {
+  if (protectedRoute && !user) {
     const params = new URLSearchParams();
     params.set("next", `${pathname}${search}`);
     return NextResponse.redirect(buildOriginUrl("/login", params));
   }
 
-  if ((pathname === "/login" || pathname === "/signup") && user) {
-    return NextResponse.redirect(buildOriginUrl("/dashboard"));
+  if (authEntryRoute && user) {
+    return NextResponse.redirect(buildOriginUrl("/home"));
   }
 
   return response;
@@ -88,6 +104,6 @@ export async function middleware(request: NextRequest) {
 
 export const config = {
   matcher: [
-    "/((?!_next/static|_next/image|favicon.ico|.*\\.(?:svg|png|jpg|jpeg|gif|webp)$).*)",
+    "/((?!_next/static|_next/image|favicon.ico|.*\\.(?:svg|png|jpg|jpeg|gif|webp|riv|wasm)$).*)",
   ],
 };

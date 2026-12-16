@@ -268,7 +268,7 @@ export function PlacementClient({
                   Launch Mock Interview
                 </Button>
                 <Button asChild size="sm" variant="outline">
-                  <Link href="/practice">Log Aptitude / Interview Practice</Link>
+                  <Link href="/practice" prefetch={false}>Log Aptitude / Interview Practice</Link>
                 </Button>
               </div>
             </section>

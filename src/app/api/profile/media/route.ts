@@ -6,6 +6,7 @@ import { requireApiContext, serverErrorResponse } from "@/lib/api/response";
 import { ensureProfileRecord } from "@/lib/auth/session";
 import { getCloudinaryConfig } from "@/lib/cloudinary";
 
+const MAX_MEDIA_BYTES = 2 * 1024 * 1024;
 const ALLOWED_TYPES = new Set([
   "image/jpeg",
   "image/png",
@@ -66,10 +67,9 @@ export async function POST(request: Request) {
       );
     }
 
-    const maxBytes = kind === "avatar" ? 5 * 1024 * 1024 : 8 * 1024 * 1024;
-    if (file.size > maxBytes) {
+    if (file.size > MAX_MEDIA_BYTES) {
       return NextResponse.json(
-        { error: `File exceeds ${kind === "avatar" ? "5MB" : "8MB"} limit.` },
+        { error: "Image must be 2 MB or smaller." },
         { status: 400 }
       );
     }

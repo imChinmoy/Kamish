@@ -199,7 +199,7 @@ export function KamishHomeClient(props: KamishHomeProps) {
               </Button>
             )}
             <Button asChild variant="outline">
-              <Link href="/assistant">
+              <Link href="/assistant" prefetch={props.isAuthenticated ? undefined : false}>
                 <Bot className="h-4 w-4" />
                 AI Mentor
               </Link>
@@ -372,7 +372,11 @@ export function KamishHomeClient(props: KamishHomeProps) {
                 </div>
                 <h2 className="type-card">Daily Goals</h2>
               </div>
-              <Link href="/progress" className="text-[11px] font-medium text-primary hover:underline">
+              <Link
+                href="/progress"
+                prefetch={props.isAuthenticated ? undefined : false}
+                className="text-[11px] font-medium text-primary hover:underline"
+              >
                 Progress &rarr;
               </Link>
             </div>
@@ -418,6 +422,7 @@ export function KamishHomeClient(props: KamishHomeProps) {
             <div className="grid grid-cols-2 gap-3 text-center">
               <Link
                 href="/revision"
+                prefetch={props.isAuthenticated ? undefined : false}
                 className="kamish-clay-inset border border-border/75 bg-surface-elevated/50 p-3 transition-colors hover:border-primary/45"
               >
                 <div className="type-metric text-xl text-foreground">
@@ -427,6 +432,7 @@ export function KamishHomeClient(props: KamishHomeProps) {
               </Link>
               <Link
                 href="/revision"
+                prefetch={props.isAuthenticated ? undefined : false}
                 className="kamish-clay-inset border border-border/75 bg-surface-elevated/50 p-3 transition-colors hover:border-primary/45"
               >
                 <div className="type-metric text-xl text-foreground">
@@ -466,7 +472,11 @@ export function KamishHomeClient(props: KamishHomeProps) {
                   </div>
                   <h2 className="type-card">Today&apos;s Sprint Tasks</h2>
                 </div>
-                <Link href="/planner" className="text-[11px] font-medium text-primary hover:underline">
+                <Link
+                  href="/planner"
+                  prefetch={props.isAuthenticated ? undefined : false}
+                  className="text-[11px] font-medium text-primary hover:underline"
+                >
                   Planner &rarr;
                 </Link>
               </div>

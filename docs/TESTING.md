@@ -24,4 +24,5 @@
   - Live Groq AI (`openai/gpt-oss-120b`): contextual chat (`/api/ai/chat`), study sheet + 3 flashcards generation, MCQ generation & evaluation, and cross-user ownership denial (`404`) — **PASSED**
   - All 14 KAMISH SSR workspace routes (`/home`, `/explore`, `/roadmaps`, `/roadmaps/frontend`, `/dsa`, `/learn`, `/system-design`, `/projects`, `/placement`, `/assistant`, `/progress`, `/revision`, `/saved`, `/settings`) returned HTTP `200` — **PASSED**
 - **Chromium Browser Visual & Runtime Checks (`rea-agents`):**
-  - Desktop (`1280x800`) across `/home`, `/roadmaps`, `/roadmaps/frontend`, `/dsa`, `/system-design`, `/projects`, `/placement` and Mobile (`390x844`) across `/home`, `/roadmaps/frontend`, `/projects` inspected visually; spacing & responsive layout fixes applied and re-verified with clean build.
+  - Desktop (`1280x800`, `1440x900`) and Mobile (`390x844`) across `/home`, `/explore`, `/roadmaps`, `/dsa`, and `/login` verified with `0` console errors, `0` page errors, `214/214` 2xx network requests (`failed_transactions: 0`), verified Rive binary animation (`KamishLogo` `idle`), hidden search dropdown scrollbar, and claymorphism card hierarchy.
+  - `npm run db:migrate` applied `drizzle/0002_reflective_marauders.sql` cleanly; `/api/profile/media` unauthenticated requests (`GET`, `POST`) return `401`.

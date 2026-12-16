@@ -101,8 +101,16 @@ export function SettingsClient(props: SettingsClientProps) {
   const [defaultAvailability, setDefaultAvailability] =
     React.useState<WeeklyAvailability>(props.initialAvailability);
 
+const MAX_MEDIA_BYTES = 2 * 1024 * 1024;
+
   async function handleMediaUpload(kind: "avatar" | "banner", file: File | undefined) {
     if (!file) return;
+    if (file.size > MAX_MEDIA_BYTES) {
+      toast.error("Image must be 2 MB or smaller.");
+      if (kind === "avatar" && avatarInputRef.current) avatarInputRef.current.value = "";
+      if (kind === "banner" && bannerInputRef.current) bannerInputRef.current.value = "";
+      return;
+    }
     setUploadingKind(kind);
     try {
       const formData = new FormData();
@@ -210,6 +218,7 @@ export function SettingsClient(props: SettingsClientProps) {
         <Card className="overflow-hidden">
           <div className="relative h-36 w-full bg-gradient-to-r from-surface-elevated via-surface to-surface-elevated border-b border-border/70">
             {bannerUrl ? (
+              // eslint-disable-next-line @next/next/no-img-element
               <img
                 src={bannerUrl}
                 alt="Profile cover banner"
@@ -263,6 +272,7 @@ export function SettingsClient(props: SettingsClientProps) {
               <div className="flex items-center gap-4">
                 <div className="relative -mt-12 h-20 w-20 shrink-0 overflow-hidden rounded-[var(--radius-md)] border-2 border-card bg-surface-elevated kamish-clay flex items-center justify-center">
                   {avatarUrl ? (
+                    // eslint-disable-next-line @next/next/no-img-element
                     <img
                       src={avatarUrl}
                       alt={fullName || "Profile avatar"}
@@ -282,7 +292,7 @@ export function SettingsClient(props: SettingsClientProps) {
                 <div>
                   <h3 className="text-sm font-semibold text-foreground">Profile Photo &amp; Cover Banner</h3>
                   <p className="text-xs text-muted-foreground">
-                    JPG, PNG, or WebP via Cloudinary (up to 5 MB avatar, 8 MB banner).
+                    JPG, PNG, WebP, or GIF via Cloudinary (max 2 MB per image).
                   </p>
                 </div>
               </div>

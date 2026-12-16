@@ -77,12 +77,12 @@ export default async function ExplorePage() {
             All 12 roadmaps →
           </Link>
         </div>
-        <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+        <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
           {roadmaps.map((r) => (
             <Link
               key={r.slug}
               href={`/roadmaps/${r.slug}`}
-              className="flex flex-col justify-between rounded-lg border border-border bg-surface p-4 transition-colors hover:border-primary/40"
+              className="flex flex-col justify-between rounded-[var(--radius-md)] border border-border/80 bg-surface p-4 kamish-clay-interactive"
             >
               <div>
                 <div className="flex items-center justify-between">
@@ -116,12 +116,12 @@ export default async function ExplorePage() {
               Learning Hub →
             </Link>
           </div>
-          <div className="space-y-2.5">
+          <div className="space-y-3">
             {resources.map((res) => (
               <Link
                 key={res.slug}
                 href={`/learn?slug=${encodeURIComponent(res.slug)}`}
-                className="block rounded-lg border border-border bg-surface p-3.5 transition-colors hover:border-primary/40"
+                className="block rounded-[var(--radius-md)] border border-border/80 bg-surface p-4 kamish-clay-interactive"
               >
                 <div className="flex items-center justify-between gap-2">
                   <span className="text-xs font-semibold text-foreground">{res.title}</span>
@@ -145,12 +145,12 @@ export default async function ExplorePage() {
               All Projects →
             </Link>
           </div>
-          <div className="space-y-2.5">
+          <div className="space-y-3">
             {projects.map((p) => (
               <Link
                 key={p.slug}
                 href={`/projects?slug=${encodeURIComponent(p.slug)}`}
-                className="block rounded-lg border border-border bg-surface p-3.5 transition-colors hover:border-primary/40"
+                className="block rounded-[var(--radius-md)] border border-border/80 bg-surface p-4 kamish-clay-interactive"
               >
                 <div className="flex items-center justify-between gap-2">
                   <span className="text-xs font-semibold text-foreground">{p.title}</span>
@@ -169,7 +169,7 @@ export default async function ExplorePage() {
       <section className="grid gap-4 md:grid-cols-3">
         <Link
           href="/dsa"
-          className="rounded-lg border border-border bg-surface p-5 transition-colors hover:border-primary/40"
+          className="rounded-[var(--radius-md)] border border-border/80 bg-surface p-5 kamish-clay-interactive"
         >
           <Code2 className="h-5 w-5 text-primary" />
           <h3 className="mt-3 type-card">DSA & Problem Solving Lab</h3>
@@ -179,7 +179,7 @@ export default async function ExplorePage() {
         </Link>
         <Link
           href="/system-design"
-          className="rounded-lg border border-border bg-surface p-5 transition-colors hover:border-primary/40"
+          className="rounded-[var(--radius-md)] border border-border/80 bg-surface p-5 kamish-clay-interactive"
         >
           <Network className="h-5 w-5 text-primary" />
           <h3 className="mt-3 type-card">System Design Studio</h3>
@@ -189,7 +189,7 @@ export default async function ExplorePage() {
         </Link>
         <Link
           href="/placement"
-          className="rounded-lg border border-border bg-surface p-5 transition-colors hover:border-primary/40"
+          className="rounded-[var(--radius-md)] border border-border/80 bg-surface p-5 kamish-clay-interactive"
         >
           <Briefcase className="h-5 w-5 text-primary" />
           <h3 className="mt-3 type-card">Placement Prep ({placements.length} tracks)</h3>

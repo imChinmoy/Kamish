@@ -1,7 +1,7 @@
 "use client";
 
 import * as React from "react";
-import { RuntimeLoader, useRive } from "@rive-app/react-canvas";
+import { Rive, RuntimeLoader, useRive } from "@rive-app/react-canvas";
 import { useKamishTheme } from "@/components/theme/kamish-theme-provider";
 import { cn } from "@/lib/utils";
 
@@ -9,6 +9,11 @@ let wasmConfigured = false;
 function ensureLocalWasm() {
   if (!wasmConfigured && typeof window !== "undefined") {
     RuntimeLoader.setWasmUrl("/rive/rive.wasm");
+    Rive.suppressDeprecationWarnings = [
+      "animations-param",
+      "animation-names",
+      "names-array",
+    ];
     wasmConfigured = true;
   }
 }

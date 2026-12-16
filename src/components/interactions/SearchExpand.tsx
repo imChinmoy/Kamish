@@ -83,8 +83,8 @@ export function SearchExpand({ className }: { className?: string }) {
     if (!open) return;
     const trimmed = query.trim();
     const controller = new AbortController();
+    setLoading(true);
     const timer = setTimeout(async () => {
-      setLoading(true);
       try {
         const res = await fetch(`/api/search?q=${encodeURIComponent(trimmed)}`, {
           signal: controller.signal,
