@@ -9,6 +9,7 @@ import { buildInterleavedTopicQueue } from "@/engine/prioritization";
 import {
   addDaysIso,
   checkDeadlineFeasibility,
+  diffDaysIso,
   expandTopicToTasks,
   getWeeklyTotalMinutes,
   weekdayKeyFromIso,
@@ -105,12 +106,72 @@ export function generateStudyPlanSchedule(input: {
     input.targetCompletionDate ?? null
   );
 
+  // Determine explicit target window when targetCompletionDate >= startDate
+  const hasValidTargetDate =
+    Boolean(input.targetCompletionDate) &&
+    diffDaysIso(input.startDate, input.targetCompletionDate!) >= 0;
+
+  const targetSpanDays = hasValidTargetDate
+    ? Math.min(730, diffDaysIso(input.startDate, input.targetCompletionDate!) + 1)
+    : null;
+
+  // Precompute active study day offsets inside [startDate .. targetCompletionDate]
+  const activeOffsetsInTarget: number[] = [];
+  let targetWindowCapacity = 0;
+  if (targetSpanDays !== null) {
+    for (let offset = 0; offset < targetSpanDays; offset++) {
+      const dateIso = addDaysIso(input.startDate, offset);
+      const weekday = weekdayKeyFromIso(dateIso);
+      const cap = Math.max(0, input.availability[weekday] ?? 0);
+      if (cap > 0) {
+        activeOffsetsInTarget.push(offset);
+        targetWindowCapacity += cap;
+      }
+    }
+  }
+
+  const hasTargetWindow = targetSpanDays !== null && activeOffsetsInTarget.length > 0;
+  const isTightTargetWindow =
+    hasTargetWindow && targetWindowCapacity < totalRawMinutes;
+  const isRelaxedTargetWindow =
+    hasTargetWindow && targetWindowCapacity > totalRawMinutes;
+
+  // If the user explicitly picked a tighter target date, compress task blocks proportionally
+  // (keeping >= 15m per block) while feasibility.feasible=false still alerts them transparently.
+  if (isTightTargetWindow && totalRawMinutes > 0) {
+    const scale = Math.max(0.35, targetWindowCapacity / totalRawMinutes);
+    for (const item of taskQueue) {
+      item.estMinutes = Math.max(15, Math.round((item.estMinutes * scale) / 5) * 5);
+    }
+  }
+
+  // Deterministic reinforcement templates for spaced practice & mock drills on extended target windows
+  const reinforcementTemplates = taskQueue.map((t) => ({ ...t }));
+  let reinforcementCursor = 0;
+
+  const remainingActiveFromOffset = new Map<number, number>();
+  if (hasTargetWindow) {
+    for (let i = 0; i < activeOffsetsInTarget.length; i++) {
+      remainingActiveFromOffset.set(
+        activeOffsetsInTarget[i],
+        activeOffsetsInTarget.length - i
+      );
+    }
+  }
+
   // Pack taskQueue into calendar days
   const days: ScheduledDay[] = [];
   let cursor = 0;
   let dayOffset = 0;
 
-  while (cursor < taskQueue.length && dayOffset < 730) {
+  const shouldContinue = () => {
+    if (hasTargetWindow && targetSpanDays !== null) {
+      return dayOffset < targetSpanDays;
+    }
+    return cursor < taskQueue.length && dayOffset < 730;
+  };
+
+  while (shouldContinue()) {
     const calendarDate = addDaysIso(input.startDate, dayOffset);
     const weekday = weekdayKeyFromIso(calendarDate);
     const cap = Math.max(0, input.availability[weekday] ?? 0);
@@ -136,18 +197,42 @@ export function generateStudyPlanSchedule(input: {
     const dayTasks: ScheduledTask[] = [];
     let usedMinutes = 0;
 
+    // Determine effective minute budget for this day
+    let effectiveCap = cap;
+    const remainingCoreMinutes = taskQueue
+      .slice(cursor)
+      .reduce((s, t) => s + t.estMinutes, 0);
+    const remActive = remainingActiveFromOffset.get(dayOffset) ?? 1;
+
+    if (isTightTargetWindow && cursor < taskQueue.length) {
+      effectiveCap =
+        remActive === 1
+          ? Math.max(cap, remainingCoreMinutes)
+          : Math.max(cap, Math.ceil(remainingCoreMinutes / remActive));
+    } else if (isRelaxedTargetWindow && cursor < taskQueue.length) {
+      // Reserve ~18% of active tail for mock drills/revision when window exceeds core syllabus
+      const coreDaysLeft = Math.max(1, Math.round(remActive * 0.82));
+      const paced = Math.ceil(remainingCoreMinutes / coreDaysLeft);
+      const minComfort = Math.min(cap, Math.max(30, taskQueue[cursor].estMinutes));
+      effectiveCap = Math.min(cap, Math.max(minComfort, paced));
+    }
+
     while (cursor < taskQueue.length) {
       const next = taskQueue[cursor];
-      const remainingSlot = cap - usedMinutes;
+      const remainingSlot = effectiveCap - usedMinutes;
 
       if (next.estMinutes <= remainingSlot) {
         dayTasks.push({ ...next, rank: dayTasks.length + 1 });
         usedMinutes += next.estMinutes;
         cursor++;
       } else if (dayTasks.length === 0) {
-        // Task is larger than the entire day's slot: split cleanly across days
-        if (next.estMinutes > cap && cap >= 30) {
-          const part1Mins = cap;
+        // Task is larger than the day's slot: split cleanly across days unless packing the final tight target day
+        if (
+          next.estMinutes > effectiveCap &&
+          effectiveCap >= 30 &&
+          !(isTightTargetWindow && remActive === 1)
+        ) {
+          const part1Mins = effectiveCap;
           const part2Mins = next.estMinutes - part1Mins;
           dayTasks.push({
             ...next,
@@ -162,12 +247,14 @@ export function generateStudyPlanSchedule(input: {
           };
           usedMinutes = part1Mins;
         } else {
-          // Fit single indivisible task if day capacity is small (<30m)
+          // Fit single indivisible task (or pack onto final tight target day)
           dayTasks.push({ ...next, rank: 1 });
           usedMinutes += next.estMinutes;
           cursor++;
         }
-        break;
+        if (!(isTightTargetWindow && remActive === 1)) {
+          break;
+        }
       } else if (remainingSlot >= 20 && next.estMinutes - remainingSlot >= 20) {
         // Fill remaining slot >= 20m cleanly by splitting
         dayTasks.push({
@@ -188,6 +275,46 @@ export function generateStudyPlanSchedule(input: {
       }
     }
 
+    // Fill active days after core syllabus with structured timed drills & spaced recall through targetCompletionDate
+    if (
+      hasTargetWindow &&
+      dayTasks.length === 0 &&
+      reinforcementTemplates.length > 0
+    ) {
+      const desiredSessionMins = Math.min(
+        cap,
+        Math.max(30, Math.round((cap * 0.65) / 5) * 5)
+      );
+      while (usedMinutes + 25 <= desiredSessionMins || dayTasks.length === 0) {
+        const tpl =
+          reinforcementTemplates[reinforcementCursor % reinforcementTemplates.length];
+        const cycleNo =
+          Math.floor(reinforcementCursor / reinforcementTemplates.length) + 1;
+        reinforcementCursor++;
+
+        const remainingDesired = desiredSessionMins - usedMinutes;
+        const blockMins = Math.max(
+          25,
+          Math.min(remainingDesired > 0 ? remainingDesired : Math.min(cap, 45), 45)
+        );
+        const modeLabel =
+          cycleNo % 2 === 1 ? "Timed Practice Drill" : "Spaced Recall & Mock Review";
+
+        dayTasks.push({
+          ...tpl,
+          rank: dayTasks.length + 1,
+          title: `${tpl.title} · ${modeLabel}`,
+          description: `Cumulative reinforcement & timed execution on ${tpl.subjectName} (${tpl.categoryName}).`,
+          taskType: cycleNo % 2 === 1 ? "practice" : "revision",
+          priority: "medium",
+          estMinutes: blockMins,
+          isRevision: cycleNo % 2 === 0,
+        });
+        usedMinutes += blockMins;
+        if (usedMinutes >= desiredSessionMins || dayTasks.length >= 2) break;
+      }
+    }
+
     const primarySubjects = Array.from(new Set(dayTasks.map((t) => t.subjectName)));
     days.push({
       planDayNo,
@@ -197,7 +324,7 @@ export function generateStudyPlanSchedule(input: {
       estMinutes: usedMinutes,
       isDayOff: false,
       isCatchUpDay: false,
-      purpose: primarySubjects.join(" & "),
+      purpose: primarySubjects.join(" & ") || "Targeted Revision & Mock Practice",
       tasks: dayTasks,
     });
 

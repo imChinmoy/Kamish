@@ -13,20 +13,20 @@ import {
   Briefcase,
   CalendarDays,
   CheckCircle2,
+  ChevronDown,
   Code2,
   Compass,
-  Flame,
   FolderGit2,
   Layers,
   Map,
   Network,
   Sparkles,
   Target,
+  Terminal,
 } from "lucide-react";
 import { LearningCompanion } from "@/components/rive/scenes/LearningCompanion";
 import { RoadmapProgress } from "@/components/rive/scenes/RoadmapProgress";
-import { MagneticButton, VelocityTilt } from "@/components/interactions";
-import { Badge } from "@/components/ui/badge";
+import { MagneticButton, OriginAwareMenu, VelocityTilt } from "@/components/interactions";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 
@@ -120,8 +120,8 @@ export function KamishHomeClient(props: KamishHomeProps) {
 
   return (
     <div className="space-y-8">
-      {/* Command Center Hero Card with optional user Cloudinary Banner & Avatar */}
-      <section className="kamish-clay relative overflow-hidden border border-border/85 bg-surface p-6 sm:p-7">
+      {/* Decongested Executive Command Hero */}
+      <section className="kamish-clay relative overflow-hidden border border-border/85 bg-surface p-6 sm:p-8">
         {props.bannerUrl ? (
           <>
             <Image
@@ -130,108 +130,221 @@ export function KamishHomeClient(props: KamishHomeProps) {
               fill
               priority
               sizes="(max-width: 1024px) 100vw, 1280px"
-              className="pointer-events-none object-cover opacity-25"
+              className="pointer-events-none object-cover opacity-22"
             />
             <div
               aria-hidden
-              className="pointer-events-none absolute inset-0 bg-gradient-to-r from-surface via-surface/92 to-surface/75"
+              className="pointer-events-none absolute inset-0 bg-gradient-to-r from-surface via-surface/94 to-surface/78"
             />
           </>
         ) : null}
 
-        <div className="relative z-10 flex flex-col gap-6 lg:flex-row lg:items-center lg:justify-between">
-          <div className="flex flex-col items-start gap-4 sm:flex-row sm:items-center">
-            <div className="relative">
-              <LearningCompanion
-                mood={companionMood}
-                streakDays={props.gamification.level.currentStreak}
-                levelNumber={props.gamification.level.levelNumber}
-              />
-              {props.avatarUrl ? (
-                <Image
-                  src={props.avatarUrl}
-                  alt={props.greetingName}
-                  width={32}
-                  height={32}
-                  className="absolute -bottom-1 -right-1 h-8 w-8 rounded-full border-2 border-surface object-cover shadow-md"
-                />
-              ) : null}
-            </div>
-
+        <div className="relative z-10 grid gap-6 lg:grid-cols-[1.4fr_0.95fr] lg:items-center">
+          {/* Left Zone: Calm Title + Single Primary CTA + Organized Dropdowns */}
+          <div className="min-w-0 space-y-4">
             <div className="space-y-2">
-              <div className="flex flex-wrap items-center gap-2">
-                <Badge
-                  variant="outline"
-                  className="rounded-full border-primary/30 bg-primary/10 px-2.5 py-0.5 font-mono text-[10px] uppercase text-primary"
-                >
-                  KAMISH · {props.targetRole}
-                </Badge>
-                {props.isAuthenticated ? (
-                  <span className="inline-flex items-center gap-1.5 rounded-full border border-border bg-surface-elevated/80 px-2.5 py-0.5 text-[11px] text-muted-foreground tabular-nums">
-                    <Flame className="h-3.5 w-3.5 text-[var(--warning)]" />
-                    {props.gamification.level.currentStreak}d streak ·{" "}
-                    {props.gamification.level.totalXp} XP
-                  </span>
-                ) : null}
-              </div>
-              <h1 className="type-display">
+              <p className="font-mono text-[11px] font-medium uppercase tracking-[0.14em] text-primary">
+                {props.targetRole} Track
+              </p>
+              <h1 className="type-display text-balance">
                 {props.isAuthenticated
                   ? `${greetingPrefix}, ${props.greetingName}`
                   : "Build Your Software Engineering Career Systematically"}
               </h1>
               <p className="type-secondary max-w-xl">
                 {props.isAuthenticated
-                  ? `Level ${props.gamification.level.levelNumber} ${props.gamification.level.levelTitle} — ${props.gamification.level.xpToNextLevel} XP to unlock the next rank.`
-                  : "Interactive skill-tree roadmaps, pattern-based DSA mastery, system design labs, portfolio project milestones, placement prep, and Groq AI study assistance."}
+                  ? props.activeRoadmap
+                    ? `Active focus: ${props.activeRoadmap.title} (${props.activeRoadmap.completionPercent}% complete).`
+                    : "Choose a developer roadmap or generate a timed weekly sprint."
+                  : "Interactive skill-tree roadmaps, pattern-based DSA mastery, system design labs, portfolio projects, and Groq AI study assistance."}
               </p>
             </div>
-          </div>
 
-          <div className="flex flex-wrap items-center gap-2.5 shrink-0">
-            {props.activeRoadmap ? (
-              <MagneticButton
-                onClick={() => router.push(`/roadmaps/${props.activeRoadmap!.slug}`)}
-              >
-                <Compass className="h-4 w-4" />
-                Continue {props.activeRoadmap.title}
-                <ArrowRight className="h-3.5 w-3.5" />
-              </MagneticButton>
-            ) : (
-              <Button asChild>
-                <Link href="/roadmaps">
-                  <Map className="h-4 w-4" />
-                  Explore Roadmaps
-                </Link>
-              </Button>
-            )}
-            <Button asChild variant="outline">
-              <Link href="/assistant" prefetch={props.isAuthenticated ? undefined : false}>
-                <Bot className="h-4 w-4" />
-                AI Mentor
-              </Link>
-            </Button>
-          </div>
-        </div>
+            <div className="flex flex-wrap items-center gap-2.5 pt-1">
+              {props.activeRoadmap ? (
+                <MagneticButton
+                  onClick={() => router.push(`/roadmaps/${props.activeRoadmap!.slug}`)}
+                >
+                  <Compass className="h-4 w-4" />
+                  Continue Track
+                  <ArrowRight className="h-3.5 w-3.5" />
+                </MagneticButton>
+              ) : (
+                <Button asChild className="h-10">
+                  <Link href="/roadmaps">
+                    <Map className="h-4 w-4" />
+                    Explore Roadmaps
+                  </Link>
+                </Button>
+              )}
 
-        {/* XP Level Strip */}
-        {props.isAuthenticated ? (
-          <div className="relative z-10 mt-6 border-t border-border/80 pt-4">
-            <div className="mb-1.5 flex items-center justify-between text-xs">
-              <span className="font-medium text-foreground">
-                Level {props.gamification.level.levelNumber} · {props.gamification.level.levelTitle}
-              </span>
-              <span className="font-mono text-muted-foreground tabular-nums">
-                {props.gamification.level.progressPercent}% ({props.gamification.level.xpToNextLevel} XP left)
-              </span>
-            </div>
-            <div className="kamish-clay-inset h-2.5 w-full overflow-hidden rounded-full bg-muted/90 p-0.5">
-              <div
-                className="h-full rounded-full bg-primary transition-all"
-                style={{ width: `${props.gamification.level.progressPercent}%` }}
+              <OriginAwareMenu
+                align="start"
+                label="Switch Track"
+                trigger={
+                  <Button
+                    type="button"
+                    variant="outline"
+                    className="h-10 gap-2 rounded-[var(--radius-md)] border-border/80 bg-surface-elevated/80 px-3.5 text-[13px] font-medium shadow-[var(--clay-shadow)] hover:border-primary/40"
+                  >
+                    <Map className="h-4 w-4 text-primary" />
+                    <span>Switch Track</span>
+                    <ChevronDown className="h-3.5 w-3.5 text-muted-foreground" />
+                  </Button>
+                }
+                items={[
+                  ...(props.activeRoadmap
+                    ? [
+                        {
+                          id: `active-${props.activeRoadmap.slug}`,
+                          label: `${props.activeRoadmap.title} (Active)`,
+                          icon: <Compass className="h-3.5 w-3.5 text-primary" />,
+                          onSelect: () => router.push(`/roadmaps/${props.activeRoadmap!.slug}`),
+                        },
+                      ]
+                    : []),
+                  ...props.recommendedRoadmaps.slice(0, 3).map((rm) => ({
+                    id: `track-${rm.slug}`,
+                    label: rm.title,
+                    icon: <ArrowRight className="h-3.5 w-3.5 text-muted-foreground" />,
+                    onSelect: () => router.push(`/roadmaps/${rm.slug}`),
+                  })),
+                  {
+                    id: "all-roadmaps",
+                    label: "Browse all 12 roadmaps",
+                    icon: <Sparkles className="h-3.5 w-3.5 text-primary" />,
+                    onSelect: () => router.push("/roadmaps"),
+                  },
+                ]}
+              />
+
+              <OriginAwareMenu
+                align="start"
+                label="Quick Actions"
+                trigger={
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    className="h-10 gap-1.5 rounded-[var(--radius-md)] border border-border/60 bg-surface/60 px-3 text-[13px] font-medium text-muted-foreground hover:border-border hover:bg-surface-elevated hover:text-foreground"
+                  >
+                    <span>Quick Actions</span>
+                    <ChevronDown className="h-3.5 w-3.5" />
+                  </Button>
+                }
+                items={[
+                  {
+                    id: "ai-mentor",
+                    label: "Ask AI Mentor",
+                    icon: <Bot className="h-3.5 w-3.5 text-primary" />,
+                    onSelect: () => router.push("/assistant"),
+                  },
+                  {
+                    id: "daily-planner",
+                    label: "Open Daily Planner",
+                    icon: <CalendarDays className="h-3.5 w-3.5" />,
+                    onSelect: () => router.push("/planner"),
+                  },
+                  {
+                    id: "practice-log",
+                    label: "Log Practice Problem",
+                    icon: <Terminal className="h-3.5 w-3.5" />,
+                    onSelect: () => router.push("/practice"),
+                  },
+                  {
+                    id: "new-sprint",
+                    label: "Build Timed Sprint Plan",
+                    icon: <Target className="h-3.5 w-3.5" />,
+                    onSelect: () => router.push("/planly/draft"),
+                  },
+                ]}
               />
             </div>
           </div>
-        ) : null}
+
+          {/* Right Zone: Calm Clay Companion & Level Summary */}
+          <div className="kamish-clay-inset flex flex-col justify-between gap-4 border border-border/80 bg-surface-elevated/60 p-4 sm:p-5">
+            <div className="flex items-center gap-3.5">
+              <div className="relative shrink-0">
+                <LearningCompanion
+                  mood={companionMood}
+                  streakDays={props.gamification.level.currentStreak}
+                  levelNumber={props.gamification.level.levelNumber}
+                />
+                {props.avatarUrl ? (
+                  <Image
+                    src={props.avatarUrl}
+                    alt={props.greetingName}
+                    width={28}
+                    height={28}
+                    className="absolute -bottom-1 -right-1 h-7 w-7 rounded-full border-2 border-surface object-cover shadow-sm"
+                  />
+                ) : null}
+              </div>
+
+              <div className="min-w-0 flex-1">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="truncate text-sm font-semibold tracking-tight text-foreground">
+                    Level {props.gamification.level.levelNumber} ·{" "}
+                    {props.gamification.level.levelTitle}
+                  </span>
+                  <span className="shrink-0 font-mono text-xs font-semibold text-primary tabular-nums">
+                    {props.gamification.level.totalXp} XP
+                  </span>
+                </div>
+                <p className="mt-0.5 text-xs text-muted-foreground tabular-nums">
+                  {props.isAuthenticated
+                    ? `${props.gamification.level.xpToNextLevel} XP to reach next rank`
+                    : "Sign in to sync XP, streaks & milestones"}
+                </p>
+              </div>
+            </div>
+
+            {props.isAuthenticated ? (
+              <div className="space-y-2.5 border-t border-border/60 pt-3">
+                <div className="flex items-center justify-between text-[11px] text-muted-foreground tabular-nums">
+                  <span>Rank progress</span>
+                  <span className="font-mono">{props.gamification.level.progressPercent}%</span>
+                </div>
+                <div className="h-2 w-full overflow-hidden rounded-full bg-background/80 p-0.5 shadow-inner">
+                  <div
+                    className="h-full rounded-full bg-primary transition-all"
+                    style={{ width: `${props.gamification.level.progressPercent}%` }}
+                  />
+                </div>
+                <div className="flex items-center justify-between pt-0.5 text-xs">
+                  <Link
+                    href="/planner"
+                    className="text-muted-foreground transition-colors hover:text-foreground"
+                  >
+                    Today: <span className="font-medium text-foreground">{props.todayPlanTasks.length}</span> sprint tasks
+                  </Link>
+                  {props.activePlan ? (
+                    <Link
+                      href={`/planly/${props.activePlan.slug}`}
+                      className="font-mono text-[11px] font-medium text-primary hover:underline"
+                    >
+                      Target {props.activePlan.currentCompletionDate} →
+                    </Link>
+                  ) : (
+                    <Link
+                      href="/planly/draft"
+                      className="text-[11px] font-medium text-primary hover:underline"
+                    >
+                      Set sprint target →
+                    </Link>
+                  )}
+                </div>
+              </div>
+            ) : (
+              <div className="flex items-center justify-between border-t border-border/60 pt-3 text-xs">
+                <span className="text-muted-foreground">Ready to track daily streaks</span>
+                <Link href="/login" className="font-medium text-primary hover:underline">
+                  Sign in →
+                </Link>
+              </div>
+            )}
+          </div>
+        </div>
       </section>
 
       {/* Primary Work Grid */}

@@ -13,7 +13,6 @@ import {
   ChevronDown,
   Code2,
   Compass,
-  Flame,
   FolderGit2,
   Heart,
   Home,
@@ -34,6 +33,7 @@ import {
 import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
 import { ThemeToggle } from "@/components/layout/theme-toggle";
+import { StreakCalendarPopover } from "@/components/layout/streak-calendar-popover";
 import { SearchExpand, OriginAwareMenu } from "@/components/interactions";
 import { KamishLogoRive } from "@/components/rive/scenes/KamishLogoRive";
 import { useKamishTheme } from "@/components/theme/kamish-theme-provider";
@@ -48,6 +48,8 @@ export interface AppShellUser {
   levelNumber?: number;
   levelTitle?: string;
   currentStreak?: number;
+  longestStreak?: number;
+  streakActivityDates?: string[];
 }
 
 interface NavItem {
@@ -192,7 +194,7 @@ export function AppShell({
                     setOpenGroups((prev) => ({ ...prev, [group.id]: !isOpen }))
                   }
                   className={cn(
-                    "flex w-full items-center justify-between px-2.5 py-1 text-[11px] font-medium uppercase tracking-wider text-muted-foreground",
+                    "flex w-full items-center justify-between px-3 py-1 text-[10.5px] font-semibold uppercase tracking-[0.12em] text-muted-foreground/85",
                     group.collapsible && "cursor-pointer hover:text-foreground"
                   )}
                 >
@@ -221,9 +223,9 @@ export function AppShell({
                         prefetch={shouldPrefetch}
                         title={isCompact ? item.label : undefined}
                         className={cn(
-                          "flex items-center gap-2.5 rounded-md px-2.5 py-1.5 text-[13px] font-medium transition-colors",
+                          "flex items-center gap-2.5 rounded-[var(--radius-sm)] px-3 py-2 text-[13.5px] font-medium transition-colors",
                           active
-                            ? "bg-primary/12 text-foreground ring-1 ring-primary/25"
+                            ? "bg-primary/14 text-foreground ring-1 ring-primary/30 shadow-xs"
                             : "text-muted-foreground hover:bg-surface-elevated hover:text-foreground",
                           isCompact && "justify-center px-2 py-2"
                         )}
@@ -256,13 +258,15 @@ export function AppShell({
           collapsed ? "w-16" : "w-62"
         )}
       >
-        <div className="flex h-14 items-center justify-between border-b border-border px-3.5">
+        <div className="flex h-16 items-center justify-between border-b border-border/80 px-3.5">
           {!collapsed ? (
-            <Link href="/home" className="flex items-center gap-2.5">
-              <KamishLogoRive size={30} />
+            <Link href="/home" className="flex items-center gap-3">
+              <KamishLogoRive size={34} />
               <div className="flex flex-col leading-none">
-                <span className="text-sm font-semibold tracking-tight">KAMISH</span>
-                <span className="text-[10px] text-muted-foreground">Developer OS</span>
+                <span className="text-[15px] font-semibold tracking-tight">KAMISH</span>
+                <span className="mt-0.5 font-mono text-[9.5px] uppercase tracking-[0.16em] text-muted-foreground">
+                  Engineer OS
+                </span>
               </div>
             </Link>
           ) : (
@@ -271,7 +275,7 @@ export function AppShell({
               className="mx-auto flex items-center justify-center"
               aria-label="KAMISH Home"
             >
-              <KamishLogoRive size={30} />
+              <KamishLogoRive size={32} />
             </Link>
           )}
           <Button
@@ -393,37 +397,38 @@ export function AppShell({
 
       {/* Main Content Area */}
       <div className="flex min-w-0 flex-1 flex-col">
-        <header className="sticky top-0 z-30 flex h-14 items-center justify-between gap-3 border-b border-border bg-surface/90 px-4 backdrop-blur-sm lg:px-7">
+        <header className="sticky top-0 z-30 flex h-16 items-center justify-between gap-3 border-b border-border/80 bg-surface/90 px-4 backdrop-blur-md lg:px-7">
           <div className="flex min-w-0 items-center gap-2.5">
             <Button
               variant="ghost"
               size="icon"
-              className="h-8 w-8 lg:hidden"
+              className="h-9 w-9 lg:hidden"
               onClick={() => setMobileOpen(true)}
               aria-label="Open navigation"
             >
               <Menu className="h-4 w-4" />
             </Button>
-            <div className="flex min-w-0 items-center gap-2 text-xs">
-              <span className="hidden text-muted-foreground sm:inline">{routeContext.section}</span>
-              <span className="hidden text-muted-foreground sm:inline">/</span>
-              <span className="truncate font-medium text-foreground">{routeContext.title}</span>
+            <div className="flex min-w-0 items-center gap-2">
+              <span className="hidden font-mono text-[11px] font-medium uppercase tracking-[0.12em] text-muted-foreground sm:inline">
+                {routeContext.section}
+              </span>
+              <span className="hidden text-muted-foreground/50 sm:inline">/</span>
+              <span className="truncate text-sm font-semibold tracking-tight text-foreground">
+                {routeContext.title}
+              </span>
             </div>
           </div>
 
-          <div className="flex items-center gap-2">
+          <div className="flex items-center gap-2.5">
             <SearchExpand />
 
             {user ? (
-              <Link
-                href="/progress"
-                className="hidden items-center gap-1.5 rounded-md border border-border bg-surface-elevated px-2.5 py-1 text-xs font-medium text-foreground transition-colors hover:border-primary/40 sm:inline-flex"
-              >
-                <Flame className="h-3.5 w-3.5 text-[var(--warning)]" />
-                <span className="tabular-nums">{user.currentStreak ?? 0}d</span>
-                <span className="text-muted-foreground">·</span>
-                <span className="text-primary">L{user.levelNumber ?? 1}</span>
-              </Link>
+              <StreakCalendarPopover
+                currentStreak={user.currentStreak ?? 0}
+                longestStreak={user.longestStreak ?? 0}
+                levelNumber={user.levelNumber ?? 1}
+                activeDates={user.streakActivityDates ?? []}
+              />
             ) : null}
 
             <ThemeToggle />
@@ -436,22 +441,23 @@ export function AppShell({
                   <Button
                     variant="outline"
                     size="sm"
-                    className="hidden h-8 gap-2 px-2 text-xs sm:inline-flex"
+                    className="hidden h-9 gap-2 rounded-[var(--radius-md)] border-border/80 bg-surface-elevated/80 px-2.5 text-[13px] font-medium shadow-[var(--clay-shadow)] hover:border-primary/40 sm:inline-flex"
                   >
                     {user.avatarUrl ? (
                       <Image
                         src={user.avatarUrl}
                         alt={user.fullName}
-                        width={20}
-                        height={20}
-                        className="h-5 w-5 rounded-full object-cover"
+                        width={22}
+                        height={22}
+                        className="h-5.5 w-5.5 rounded-full object-cover"
                       />
                     ) : (
-                      <span className="flex h-5 w-5 items-center justify-center rounded-full bg-primary/20 text-[10px] font-semibold text-primary">
+                      <span className="flex h-5.5 w-5.5 items-center justify-center rounded-full bg-primary/20 text-[11px] font-semibold text-primary">
                         {(user.fullName[0] ?? "K").toUpperCase()}
                       </span>
                     )}
-                    <span className="max-w-24 truncate pr-1">{user.fullName}</span>
+                    <span className="max-w-28 truncate pr-0.5">{user.fullName}</span>
+                    <ChevronDown className="h-3.5 w-3.5 text-muted-foreground" />
                   </Button>
                 }
                 items={[

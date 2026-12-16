@@ -133,12 +133,12 @@ export function SearchExpand({ className }: { className?: string }) {
             setOpen(true);
             setTimeout(() => inputRef.current?.focus(), 20);
           }}
-          className="inline-flex h-8 items-center gap-2 rounded-[var(--radius-md)] border border-border bg-surface px-2.5 text-xs text-muted-foreground shadow-xs transition-colors hover:bg-surface-elevated hover:text-foreground"
+          className="inline-flex h-9 items-center gap-2 rounded-[var(--radius-md)] border border-border/80 bg-surface-elevated/80 px-3 text-[13px] font-medium text-muted-foreground shadow-[var(--clay-shadow)] transition-all hover:border-primary/40 hover:bg-surface-elevated hover:text-foreground"
         >
-          <Search className="h-3.5 w-3.5" />
+          <Search className="h-3.5 w-3.5 shrink-0" />
           <span className="hidden sm:inline">Search roadmaps, DSA, docs…</span>
           <span className="sm:hidden">Search</span>
-          <kbd className="hidden rounded border border-border bg-muted px-1.5 py-0.5 font-mono text-[10px] text-muted-foreground md:inline">
+          <kbd className="hidden rounded border border-border/80 bg-background/80 px-1.5 py-0.5 font-mono text-[10px] font-medium text-muted-foreground md:inline">
             Ctrl K
           </kbd>
         </button>

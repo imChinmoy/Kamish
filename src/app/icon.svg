@@ -1,5 +1,18 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32" fill="none">
-  <rect width="32" height="32" rx="8" fill="#18181B" />
-  <circle cx="16" cy="16" r="9.5" stroke="#EA580C" stroke-width="2" />
-  <path d="M19.8 12.2L17.4 17.4L12.2 19.8L14.6 14.6L19.8 12.2Z" fill="#EA580C" />
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" fill="none">
+  <defs>
+    <linearGradient id="kbg" x1="6" y1="6" x2="58" y2="58" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#1E1B4B" />
+      <stop offset="55%" stop-color="#0F172A" />
+      <stop offset="100%" stop-color="#090D16" />
+    </linearGradient>
+    <linearGradient id="kaccent" x1="20" y1="14" x2="48" y2="50" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#A3E635" />
+      <stop offset="100%" stop-color="#22D3EE" />
+    </linearGradient>
+  </defs>
+  <rect x="2" y="2" width="60" height="60" rx="16" fill="url(#kbg)" stroke="rgba(163,230,53,0.45)" stroke-width="2" />
+  <circle cx="32" cy="32" r="22" stroke="rgba(163,230,53,0.28)" stroke-width="1.5" stroke-dasharray="6 4" />
+  <circle cx="51" cy="21" r="3" fill="#A3E635" />
+  <rect x="19" y="16" width="7.5" height="32" rx="3.75" fill="#FFFFFF" />
+  <path d="M28.5 32L42.5 16H50.5L36.5 32L50.5 48H42.5L28.5 32Z" fill="url(#kaccent)" />
 </svg>

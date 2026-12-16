@@ -1,4 +1,4 @@
-import { and, desc, eq, inArray, sql } from "drizzle-orm";
+import { and, desc, eq, gte, inArray, sql } from "drizzle-orm";
 import { db, schema } from "@/lib/db";
 import { computeLevelFromXp } from "@/engine/gamification";
 import { todayIsoUtc } from "@/lib/utils";
@@ -484,4 +484,76 @@ export async function getUserGamificationSnapshot(userId: string) {
       };
     }
   );
+}
+
+/**
+ * Aggregates real persisted active study dates (YYYY-MM-DD UTC) over the last 35 days
+ * from XP awards, focus sessions, practice solves, and completed study tasks.
+ */
+export async function getUserStreakActivityDates(userId: string): Promise<string[]> {
+  const cutoff = new Date(Date.now() - 36 * 86_400_000);
+  const [xpRows, sessionRows, practiceRows, taskRows, levelRow] = await Promise.all([
+    db
+      .select({ dt: schema.xpTransactions.createdAt })
+      .from(schema.xpTransactions)
+      .where(
+        and(
+          eq(schema.xpTransactions.userId, userId),
+          gte(schema.xpTransactions.createdAt, cutoff)
+        )
+      )
+      .limit(200),
+    db
+      .select({ dt: schema.studySessions.startedAt })
+      .from(schema.studySessions)
+      .where(
+        and(
+          eq(schema.studySessions.userId, userId),
+          gte(schema.studySessions.startedAt, cutoff)
+        )
+      )
+      .limit(200),
+    db
+      .select({ dt: schema.practiceRecords.solvedAt })
+      .from(schema.practiceRecords)
+      .where(
+        and(
+          eq(schema.practiceRecords.userId, userId),
+          gte(schema.practiceRecords.solvedAt, cutoff)
+        )
+      )
+      .limit(200),
+    db
+      .select({ dt: schema.studyTasks.completedAt })
+      .from(schema.studyTasks)
+      .where(
+        and(
+          eq(schema.studyTasks.userId, userId),
+          gte(schema.studyTasks.completedAt, cutoff)
+        )
+      )
+      .limit(200),
+    db.query.userLevels.findFirst({
+      columns: { lastActiveDate: true },
+      where: eq(schema.userLevels.userId, userId),
+    }),
+  ]);
+
+  const dateSet = new Set<string>();
+  const addDate = (d: Date | string | null | undefined) => {
+    if (!d) return;
+    if (typeof d === "string") {
+      if (/^\d{4}-\d{2}-\d{2}/.test(d)) dateSet.add(d.slice(0, 10));
+      return;
+    }
+    dateSet.add(d.toISOString().slice(0, 10));
+  };
+
+  for (const r of xpRows) addDate(r.dt);
+  for (const r of sessionRows) addDate(r.dt);
+  for (const r of practiceRows) addDate(r.dt);
+  for (const r of taskRows) addDate(r.dt);
+  addDate(levelRow?.lastActiveDate);
+
+  return Array.from(dateSet).sort();
 }

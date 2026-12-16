@@ -182,6 +182,36 @@ describe("Workload & Deterministic Scheduler", () => {
     const est = computeEstimatedDays(480, DEFAULT_AVAILABILITY, "2026-12-14");
     expect(est.estimatedDays).toBeGreaterThanOrEqual(4);
   });
+
+  it("extends sprints and paces tasks cleanly through an explicit later targetCompletionDate", () => {
+    const schedule = generateStudyPlanSchedule({
+      syllabus: sampleSyllabus,
+      availability: DEFAULT_AVAILABILITY,
+      startDate: "2026-12-16",
+      targetCompletionDate: "2027-01-30",
+    });
+
+    expect(schedule.completionDate).toBe("2027-01-30");
+    expect(schedule.estimatedDays).toBe(46);
+    expect(schedule.sprints.length).toBeGreaterThanOrEqual(6);
+    // Ensure active days in later sprints still receive structured tasks
+    const finalWeek = schedule.sprints[schedule.sprints.length - 1];
+    const finalActiveDays = finalWeek.days.filter((d) => !d.isDayOff);
+    expect(finalActiveDays.every((d) => d.tasks.length > 0)).toBe(true);
+  });
+
+  it("respects a tighter targetCompletionDate without overflowing past the deadline", () => {
+    const schedule = generateStudyPlanSchedule({
+      syllabus: sampleSyllabus,
+      availability: DEFAULT_AVAILABILITY,
+      startDate: "2026-12-14",
+      targetCompletionDate: "2026-12-16",
+    });
+
+    expect(schedule.completionDate).toBe("2026-12-16");
+    expect(schedule.feasibility.feasible).toBe(false);
+    expect(schedule.estimatedDays).toBe(3);
+  });
 });
 
 describe("Missed-Day Recovery & Adjustment", () => {

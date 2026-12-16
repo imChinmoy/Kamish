@@ -8,6 +8,7 @@ import { z } from "zod";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { Loader2 } from "lucide-react";
 import { KamishLogoRive } from "@/components/rive/scenes/KamishLogoRive";
+import { OAuthProviders } from "@/components/auth/oauth-providers";
 import { createSupabaseBrowserClient } from "@/lib/auth/supabase-browser";
 import { sanitizeRedirectPath } from "@/lib/security";
 import { Button } from "@/components/ui/button";
@@ -27,7 +28,18 @@ function LoginForm() {
   const router = useRouter();
   const searchParams = useSearchParams();
   const nextPath = sanitizeRedirectPath(searchParams.get("next"), "/home");
+  const authError = searchParams.get("error");
+  const authErrorDesc = searchParams.get("error_description");
   const [submitting, setSubmitting] = React.useState(false);
+
+  React.useEffect(() => {
+    if (authError) {
+      toast.error(
+        authErrorDesc ||
+          "Sign-in could not be completed. Please try again or configure OAuth in Supabase."
+      );
+    }
+  }, [authError, authErrorDesc]);
 
   const form = useForm<LoginValues>({
     resolver: zodResolver(LoginSchema),
@@ -71,7 +83,9 @@ function LoginForm() {
           Continue your preparation roadmap, sprints, and study timer.
         </CardDescription>
       </CardHeader>
-      <CardContent>
+      <CardContent className="space-y-4">
+        <OAuthProviders nextPath={nextPath} mode="signin" />
+
         <form onSubmit={form.handleSubmit(onSubmit)} className="space-y-4">
           <div className="space-y-1.5">
             <Label htmlFor="email">Email</Label>

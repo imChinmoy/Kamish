@@ -77,78 +77,98 @@ const artboard = riv.addArtboard({
   height: 128,
 });
 
-// 1. Base claymorphic rounded badge
-const baseShape = riv.addShape(artboard, { name: "BaseTile", x: 64, y: 64 });
-riv.addRectangle(baseShape, { width: 114, height: 114, cornerRadius: 30 });
-const baseFill = riv.addFill(baseShape);
-const grad = riv.addLinearGradient(baseFill, {
-  startX: -52,
-  startY: -52,
-  endX: 52,
-  endY: 52,
-});
-riv.addGradientStop(grad, { position: 0, color: hex("#6366f1") });
-riv.addGradientStop(grad, { position: 1, color: hex("#312e81") });
+// Draw foreground elements first? Wait: test KChevron closed + foreground ordering vs background transparency
+// Test putting KStem / KChevron / Orbit / Pulse BEFORE BaseTile (Rive renders top/later hierarchy depending on stack)
+// Wait: let's render BaseTile first with 0.55 alpha to verify draw order, OR swap order!
+// Actually if BaseTile is at 0.35 alpha right now we verify instantaneously which shapes paint.
+// Let's reorder: BaseTile FIRST vs LAST — wait, in Rive runtime, artboard drawables are pushed onto m_Drawables in component load order and drawn in reverse (last child = back, OR first child = front)!
+// Wait: let's check by putting BaseTile LAST (after KStem, KChevron, OrbitPivot, PulseRing)!
 
-const rimStroke = riv.addStroke(baseShape, { thickness: 3, cap: 1, join: 1 });
-riv.addSolidColor(rimStroke, rgba(255, 255, 255, 78));
-
-// 2. Breathing soft core ring
-const haloShape = riv.addShape(artboard, { name: "PulseRing", x: 64, y: 64 });
-riv.addEllipse(haloShape, { width: 78, height: 78 });
-const haloStroke = riv.addStroke(haloShape, { thickness: 2.5, cap: 1, join: 1 });
-riv.addSolidColor(haloStroke, rgba(163, 230, 53, 145));
-
-// 3. Orbiting precision spark dot
-const orbitNode = riv.addNode(artboard, { name: "OrbitPivot", x: 64, y: 64 });
-const sparkShape = riv.addShape(orbitNode, { name: "SparkBeacon", x: 39, y: 0 });
-riv.addEllipse(sparkShape, { width: 10, height: 10 });
-const sparkFill = riv.addFill(sparkShape);
-riv.addSolidColor(sparkFill, hex("#a3e635"));
-
-// 4. Geometric "K" emblem (vertical stem + crisp angled chevron)
+// 1. Sculpted high-contrast "K" mark (crisp white stem + lime-to-cyan gradient chevron)
 const kStem = riv.addShape(artboard, { name: "KStem", x: 64, y: 64 });
-riv.addRectangle(kStem, { x: -17, y: 0, width: 11, height: 60, cornerRadius: 5 });
+riv.addRectangle(kStem, { x: -17, y: 0, width: 13, height: 64, cornerRadius: 6 });
 const kStemFill = riv.addFill(kStem);
 riv.addSolidColor(kStemFill, hex("#ffffff"));
 
 const kChevron = riv.addShape(artboard, { name: "KChevron", x: 64, y: 64 });
-const chevronPath = riv.addPointsPath(kChevron, { isClosed: true });
+const chevronPath = riv.addPointsPath(kChevron, { closed: true });
 riv.addVertex(chevronPath, { x: -4, y: 0 });
-riv.addVertex(chevronPath, { x: 16, y: -28 });
-riv.addVertex(chevronPath, { x: 27, y: -28 });
-riv.addVertex(chevronPath, { x: 8, y: 0 });
-riv.addVertex(chevronPath, { x: 28, y: 28 });
-riv.addVertex(chevronPath, { x: 16, y: 28 });
+riv.addVertex(chevronPath, { x: 18, y: -32 });
+riv.addVertex(chevronPath, { x: 31, y: -32 });
+riv.addVertex(chevronPath, { x: 10, y: 0 });
+riv.addVertex(chevronPath, { x: 32, y: 32 });
+riv.addVertex(chevronPath, { x: 18, y: 32 });
 const chevronFill = riv.addFill(kChevron);
-riv.addSolidColor(chevronFill, hex("#e0e7ff"));
+const chevronGrad = riv.addLinearGradient(chevronFill, {
+  startX: 0,
+  startY: -32,
+  endX: 30,
+  endY: 32,
+});
+riv.addGradientStop(chevronGrad, { position: 0, color: hex("#a3e635") });
+riv.addGradientStop(chevronGrad, { position: 1, color: hex("#22d3ee") });
 
-// 5. Looping 60fps animation: gentle orbital sweep + subtle halo breath
+// 2. Dual orbital precision beacons (lime + cyan)
+const orbitNode = riv.addNode(artboard, { name: "OrbitPivot", x: 64, y: 64 });
+const sparkPrimary = riv.addShape(orbitNode, { name: "SparkPrimary", x: 44, y: 0 });
+riv.addEllipse(sparkPrimary, { width: 11, height: 11 });
+const sparkPrimaryFill = riv.addFill(sparkPrimary);
+riv.addSolidColor(sparkPrimaryFill, hex("#a3e635"));
+
+const sparkSecondary = riv.addShape(orbitNode, { name: "SparkSecondary", x: -44, y: 0 });
+riv.addEllipse(sparkSecondary, { width: 8, height: 8 });
+const sparkSecondaryFill = riv.addFill(sparkSecondary);
+riv.addSolidColor(sparkSecondaryFill, hex("#22d3ee"));
+
+// 3. Subtle inner ring that pulses gently
+const haloShape = riv.addShape(artboard, { name: "PulseRing", x: 64, y: 64 });
+riv.addEllipse(haloShape, { width: 88, height: 88 });
+const haloStroke = riv.addStroke(haloShape, { thickness: 2.5, cap: 1, join: 1 });
+riv.addSolidColor(haloStroke, rgba(56, 189, 248, 120));
+
+// 4. Deep obsidian/indigo squircle crest (last child = background layer in Rive draw stack)
+const baseShape = riv.addShape(artboard, { name: "BaseTile", x: 64, y: 64 });
+riv.addRectangle(baseShape, { width: 118, height: 118, cornerRadius: 34 });
+const baseFill = riv.addFill(baseShape);
+const baseGrad = riv.addLinearGradient(baseFill, {
+  startX: -54,
+  startY: -54,
+  endX: 54,
+  endY: 54,
+});
+riv.addGradientStop(baseGrad, { position: 0, color: hex("#1e1b4b") });
+riv.addGradientStop(baseGrad, { position: 0.55, color: hex("#0f172a") });
+riv.addGradientStop(baseGrad, { position: 1, color: hex("#090d16") });
+
+const rimStroke = riv.addStroke(baseShape, { thickness: 3, cap: 1, join: 1 });
+riv.addSolidColor(rimStroke, rgba(163, 230, 53, 145));
+
+// 5. Looping 60fps animation: smooth orbital sweep + ring breath + dynamic chevron nudge
 const idleAnim = riv.addLinearAnimation(artboard, {
   name: "idle",
   fps: 60,
-  duration: 180,
+  duration: 210,
   loop: "loop",
 });
 
 const orbitKey = riv.addKeyedObject(idleAnim, orbitNode);
 const rotProp = riv.addKeyedProperty(orbitKey, PropertyKey.rotation);
 riv.addKeyFrameDouble(rotProp, { frame: 0, value: 0, interpolation: "linear" });
-riv.addKeyFrameDouble(rotProp, { frame: 180, value: Math.PI * 2, interpolation: "linear" });
+riv.addKeyFrameDouble(rotProp, { frame: 210, value: Math.PI * 2, interpolation: "linear" });
 
 const haloKey = riv.addKeyedObject(idleAnim, haloShape);
 for (const propKey of [PropertyKey.scaleX, PropertyKey.scaleY]) {
   const prop = riv.addKeyedProperty(haloKey, propKey);
   riv.addKeyFrameDouble(prop, { frame: 0, value: 0.94, interpolation: "linear" });
-  riv.addKeyFrameDouble(prop, { frame: 90, value: 1.07, interpolation: "linear" });
-  riv.addKeyFrameDouble(prop, { frame: 180, value: 0.94, interpolation: "linear" });
+  riv.addKeyFrameDouble(prop, { frame: 105, value: 1.07, interpolation: "linear" });
+  riv.addKeyFrameDouble(prop, { frame: 210, value: 0.94, interpolation: "linear" });
 }
 
 const kChevKey = riv.addKeyedObject(idleAnim, kChevron);
 const kChevX = riv.addKeyedProperty(kChevKey, PropertyKey.x);
 riv.addKeyFrameDouble(kChevX, { frame: 0, value: 64, interpolation: "linear" });
-riv.addKeyFrameDouble(kChevX, { frame: 90, value: 66.5, interpolation: "linear" });
-riv.addKeyFrameDouble(kChevX, { frame: 180, value: 64, interpolation: "linear" });
+riv.addKeyFrameDouble(kChevX, { frame: 105, value: 67, interpolation: "linear" });
+riv.addKeyFrameDouble(kChevX, { frame: 210, value: 64, interpolation: "linear" });
 
 const bytes = exportArtboardRelativeRiv(riv);
 fs.writeFileSync(path.join(outDir, "kamish-logo.riv"), bytes);

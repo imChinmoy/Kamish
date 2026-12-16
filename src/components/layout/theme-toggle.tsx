@@ -32,7 +32,7 @@ export function ThemeToggle() {
           size="icon"
           aria-label="Switch theme mode"
           title={`Theme: ${settings.themeMode}`}
-          className="h-8 w-8 rounded-md text-muted-foreground hover:text-foreground"
+          className="h-9 w-9 rounded-[var(--radius-md)] border border-border/80 bg-surface-elevated/80 text-muted-foreground shadow-[var(--clay-shadow)] hover:border-primary/40 hover:text-foreground"
         >
           {!mounted ? (
             <Moon className="h-4 w-4" />

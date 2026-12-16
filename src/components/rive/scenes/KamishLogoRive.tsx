@@ -69,21 +69,44 @@ export function KamishLogoRive({
       {!loaded ? (
         <svg viewBox="0 0 64 64" className="h-full w-full" aria-hidden="true">
           <defs>
-            <linearGradient id={gradId} x1="0" y1="0" x2="1" y2="1">
-              <stop offset="0%" stopColor="var(--primary)" />
-              <stop offset="100%" stopColor="var(--secondary)" />
+            <linearGradient id={`${gradId}-bg`} x1="0" y1="0" x2="1" y2="1">
+              <stop offset="0%" stopColor="#1E1B4B" />
+              <stop offset="55%" stopColor="#0F172A" />
+              <stop offset="100%" stopColor="#090D16" />
+            </linearGradient>
+            <linearGradient id={`${gradId}-k`} x1="0" y1="0" x2="1" y2="1">
+              <stop offset="0%" stopColor="#A3E635" />
+              <stop offset="100%" stopColor="#22D3EE" />
             </linearGradient>
           </defs>
-          <rect width="64" height="64" rx="16" fill={`url(#${gradId})`} />
-          <rect x="19" y="16" width="7" height="32" rx="3.5" fill="#ffffff" />
-          <path d="M28 32 L42 16 L49 16 L36 32 L49 48 L42 48 Z" fill="#e0e7ff" />
+          <rect
+            x="1.5"
+            y="1.5"
+            width="61"
+            height="61"
+            rx="17"
+            fill={`url(#${gradId}-bg)`}
+            stroke="rgba(163,230,53,0.48)"
+            strokeWidth="2"
+          />
+          <circle
+            cx="32"
+            cy="32"
+            r="22"
+            fill="none"
+            stroke="rgba(56,189,248,0.34)"
+            strokeWidth="1.5"
+          />
+          <circle cx="54" cy="32" r="3" fill="#A3E635" />
+          <rect x="19" y="16" width="7.5" height="32" rx="3.5" fill="#FFFFFF" />
+          <path d="M28.5 32 L43 16 L50.5 16 L36.5 32 L50.5 48 L43 48 Z" fill={`url(#${gradId}-k)`} />
         </svg>
       ) : null}
 
       {shouldRenderRive ? (
         <div
           className={cn(
-            "absolute inset-0 transition-opacity duration-200",
+            "absolute inset-0",
             loaded ? "opacity-100" : "opacity-0"
           )}
         >

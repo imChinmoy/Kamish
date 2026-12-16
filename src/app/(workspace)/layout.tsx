@@ -1,7 +1,7 @@
 import { eq } from "drizzle-orm";
 import { getAuthenticatedUser } from "@/lib/auth/session";
 import { db, hasConfiguredDatabaseUrl, schema } from "@/lib/db";
-import { ensureUserLevelRow } from "@/server/services/gamification";
+import { ensureUserLevelRow, getUserStreakActivityDates } from "@/server/services/gamification";
 import { AppShell, type AppShellUser } from "@/components/layout/app-shell";
 import { RiveProvider } from "@/components/rive/RiveProvider";
 import { StudyTimerBar } from "@/components/timer/study-timer-bar";
@@ -16,7 +16,10 @@ export default async function WorkspaceLayout({
   let levelNumber = 1;
   let levelTitle = "Beginner";
   let currentStreak = 0;
+  let longestStreak = 0;
+  let streakActivityDates: string[] = [];
   let avatarUrl: string | null = null;
+  let profileFullName: string | null = null;
 
   if (user && hasConfiguredDatabaseUrl()) {
     try {
@@ -25,10 +28,16 @@ export default async function WorkspaceLayout({
       });
       if (profile) {
         avatarUrl = profile.avatarUrl ?? null;
-        const lvl = await ensureUserLevelRow(user.id);
+        profileFullName = profile.fullName ?? null;
+        const [lvl, activityDates] = await Promise.all([
+          ensureUserLevelRow(user.id),
+          getUserStreakActivityDates(user.id),
+        ]);
         levelNumber = lvl.levelNumber;
         levelTitle = lvl.levelTitle;
         currentStreak = lvl.currentStreak;
+        longestStreak = lvl.longestStreak;
+        streakActivityDates = activityDates;
       }
     } catch {
       // ignore fallback layout level query
@@ -40,6 +49,7 @@ export default async function WorkspaceLayout({
         id: user.id,
         email: user.email ?? "",
         fullName:
+          profileFullName ||
           (typeof user.user_metadata?.full_name === "string" &&
             user.user_metadata.full_name) ||
           user.email?.split("@")[0] ||
@@ -48,6 +58,8 @@ export default async function WorkspaceLayout({
         levelNumber,
         levelTitle,
         currentStreak,
+        longestStreak,
+        streakActivityDates,
       }
     : null;
 

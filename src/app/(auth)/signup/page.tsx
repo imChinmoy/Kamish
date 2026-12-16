@@ -8,6 +8,7 @@ import { z } from "zod";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { Loader2 } from "lucide-react";
 import { KamishLogoRive } from "@/components/rive/scenes/KamishLogoRive";
+import { OAuthProviders } from "@/components/auth/oauth-providers";
 import { createSupabaseBrowserClient } from "@/lib/auth/supabase-browser";
 import { sanitizeRedirectPath } from "@/lib/security";
 import { Button } from "@/components/ui/button";
@@ -82,7 +83,9 @@ function SignupForm() {
           Save your onboarding goals, generate weekly sprints, and track progress.
         </CardDescription>
       </CardHeader>
-      <CardContent>
+      <CardContent className="space-y-4">
+        <OAuthProviders nextPath={nextPath} mode="signup" />
+
         <form onSubmit={form.handleSubmit(onSubmit)} className="space-y-4">
           <div className="space-y-1.5">
             <Label htmlFor="fullName">Full name</Label>
