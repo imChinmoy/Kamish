@@ -4,7 +4,13 @@ KAMISH integrates `@rive-app/react-canvas` through `src/components/rive/` (`Rive
 
 **Runtime Safety Rule:** `src/components/rive/registry.ts` tracks whether each compiled `.riv` binary exists in `public/rive/`. Until the compiled `.riv` binary is placed in `public/rive/` and marked `available: true` (or detected cleanly without 404 console errors), scenes render state-synchronized SVG/CSS fallback scenes driven by the exact same state machine inputs (`progress`, `isCompleted`, `isActive`, `isLoading`, `isCelebrating`, `themeMode`, `difficulty`, `companionMood`), with automatic reduced-motion and off-screen pausing.
 
-## Required `.riv` Assets to Author in Rive Editor
+## Generated & Required `.riv` Assets
+
+### 0. `public/rive/kamish-logo.riv`
+- **Status:** `[x]` Generated binary `.riv` asset active (`scripts/generate-kamish-logo-riv.mjs` -> `public/rive/kamish-logo.riv`)
+- **Art Direction:** Rounded claymorphic app tile with crisp geometric `K` mark, radial/linear lime-graphite accent gradient, and animated telemetry corner beacon.
+- **Artboard Size:** `128 x 128` (`KamishLogo`)
+- **Animation:** `idle` (`60fps`, 2s seamless loop) rendered in `KamishLogoRive` via self-hosted `/rive/rive.wasm`.
 
 ### 1. `public/rive/learning-companion.riv`
 - **Status:** `[ ]` Manual `.riv` asset needed (synchronized vector fallback active)

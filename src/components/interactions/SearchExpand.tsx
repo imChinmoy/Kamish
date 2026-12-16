@@ -131,7 +131,7 @@ export function SearchExpand({ className }: { className?: string }) {
             setOpen(true);
             setTimeout(() => inputRef.current?.focus(), 20);
           }}
-          className="inline-flex h-8 items-center gap-2 rounded-md border border-border bg-surface px-2.5 text-xs text-muted-foreground transition-colors hover:bg-surface-elevated hover:text-foreground"
+          className="inline-flex h-8 items-center gap-2 rounded-[var(--radius-md)] border border-border bg-surface px-2.5 text-xs text-muted-foreground shadow-xs transition-colors hover:bg-surface-elevated hover:text-foreground"
         >
           <Search className="h-3.5 w-3.5" />
           <span className="hidden sm:inline">Search roadmaps, DSA, docs…</span>
@@ -143,7 +143,7 @@ export function SearchExpand({ className }: { className?: string }) {
       ) : (
         <div
           className={cn(
-            "relative flex h-9 w-[min(90vw,28rem)] items-center gap-2 rounded-md border border-primary/50 bg-surface-elevated px-2.5 shadow-md",
+            "relative flex h-9 w-[min(90vw,28rem)] items-center gap-2 rounded-[var(--radius-md)] border border-primary/50 bg-surface-elevated px-2.5 shadow-[var(--clay-shadow)]",
             !reducedMotion && "transition-all duration-200"
           )}
         >
@@ -185,7 +185,7 @@ export function SearchExpand({ className }: { className?: string }) {
       )}
 
       {open ? (
-        <div className="absolute right-0 top-11 z-50 w-[min(92vw,30rem)] overflow-hidden rounded-lg border border-border bg-popover shadow-xl">
+        <div className="kamish-clay absolute right-0 top-11 z-50 w-[min(92vw,30rem)] overflow-hidden border border-border bg-popover shadow-2xl">
           {query.trim().length === 0 && recent.length > 0 ? (
             <div className="border-b border-border px-3 py-2">
               <div className="mb-1.5 text-[10px] font-medium uppercase tracking-wider text-muted-foreground">
@@ -197,7 +197,7 @@ export function SearchExpand({ className }: { className?: string }) {
                     key={item}
                     type="button"
                     onClick={() => setQuery(item)}
-                    className="rounded border border-border bg-surface px-2 py-0.5 text-[11px] text-foreground hover:border-primary/40"
+                    className="rounded-[var(--radius-sm)] border border-border bg-surface px-2 py-0.5 text-[11px] text-foreground hover:border-primary/40"
                   >
                     {item}
                   </button>
@@ -206,7 +206,7 @@ export function SearchExpand({ className }: { className?: string }) {
             </div>
           ) : null}
 
-          <div className="max-h-80 overflow-y-auto p-1.5">
+          <div className="no-scrollbar max-h-80 overflow-y-auto p-1.5">
             {results.length === 0 ? (
               <div className="px-3 py-6 text-center text-xs text-muted-foreground">
                 {loading

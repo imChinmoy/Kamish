@@ -4,6 +4,7 @@ import * as React from "react";
 import { useKamishTheme } from "@/components/theme/kamish-theme-provider";
 
 export type RiveSceneId =
+  | "kamish-logo"
   | "learning-companion"
   | "roadmap-progress"
   | "achievements"
@@ -23,6 +24,12 @@ export interface RiveAssetMeta {
  * and placed at `public/rive/<id>.riv`. While `false`, RiveScene renders the state-synchronized fallback.
  */
 export const RIVE_ASSET_REGISTRY: Record<RiveSceneId, RiveAssetMeta> = {
+  "kamish-logo": {
+    id: "kamish-logo",
+    src: "/rive/kamish-logo.riv",
+    stateMachine: "idle",
+    available: true,
+  },
   "learning-companion": {
     id: "learning-companion",
     src: "/rive/learning-companion.riv",

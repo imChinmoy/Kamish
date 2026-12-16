@@ -16,6 +16,7 @@ export default async function WorkspaceLayout({
   let levelNumber = 1;
   let levelTitle = "Beginner";
   let currentStreak = 0;
+  let avatarUrl: string | null = null;
 
   if (user && hasConfiguredDatabaseUrl()) {
     try {
@@ -23,6 +24,7 @@ export default async function WorkspaceLayout({
         where: eq(schema.profiles.id, user.id),
       });
       if (profile) {
+        avatarUrl = profile.avatarUrl ?? null;
         const lvl = await ensureUserLevelRow(user.id);
         levelNumber = lvl.levelNumber;
         levelTitle = lvl.levelTitle;
@@ -42,6 +44,7 @@ export default async function WorkspaceLayout({
             user.user_metadata.full_name) ||
           user.email?.split("@")[0] ||
           "Engineer",
+        avatarUrl,
         levelNumber,
         levelTitle,
         currentStreak,

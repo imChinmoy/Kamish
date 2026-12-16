@@ -17,6 +17,8 @@ export default async function HomePage() {
         <KamishHomeClient
           isAuthenticated={true}
           greetingName={data.greetingName}
+          avatarUrl={data.avatarUrl}
+          bannerUrl={data.bannerUrl}
           targetRole={data.targetRole}
           gamification={data.gamification}
           activeRoadmap={data.activeRoadmap}
@@ -67,6 +69,8 @@ export default async function HomePage() {
     <KamishHomeClient
       isAuthenticated={false}
       greetingName="Engineer"
+      avatarUrl={null}
+      bannerUrl={null}
       targetRole="Software Engineer"
       gamification={{
         level: {

@@ -6,7 +6,7 @@ import { useRouter } from "next/navigation";
 import { useKamishTheme } from "@/components/theme/kamish-theme-provider";
 import { TapPillGlide } from "@/components/interactions";
 import { ThemeStudio } from "@/components/settings/theme-studio";
-import { Loader2, Save } from "lucide-react";
+import { Camera, ImageIcon, Loader2, Save, Trash2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
@@ -52,6 +52,9 @@ interface SettingsClientProps {
   initialStreakTargetMinutes: number;
   initialStudyTime: StudyTimeOfDay;
   initialAvailability: WeeklyAvailability;
+  initialAvatarUrl: string | null;
+  initialBannerUrl: string | null;
+  cloudinaryReady: boolean;
 }
 
 export function SettingsClient(props: SettingsClientProps) {
@@ -59,6 +62,11 @@ export function SettingsClient(props: SettingsClientProps) {
   const { updateSettings } = useKamishTheme();
   const [section, setSection] = React.useState<"theme" | "account">("theme");
   const [saving, setSaving] = React.useState(false);
+  const [avatarUrl, setAvatarUrl] = React.useState<string | null>(props.initialAvatarUrl);
+  const [bannerUrl, setBannerUrl] = React.useState<string | null>(props.initialBannerUrl);
+  const [uploadingKind, setUploadingKind] = React.useState<"avatar" | "banner" | null>(null);
+  const avatarInputRef = React.useRef<HTMLInputElement | null>(null);
+  const bannerInputRef = React.useRef<HTMLInputElement | null>(null);
 
   const [fullName, setFullName] = React.useState(props.initialFullName);
   const [timezone, setTimezone] = React.useState(props.initialTimezone);
@@ -92,6 +100,61 @@ export function SettingsClient(props: SettingsClientProps) {
   );
   const [defaultAvailability, setDefaultAvailability] =
     React.useState<WeeklyAvailability>(props.initialAvailability);
+
+  async function handleMediaUpload(kind: "avatar" | "banner", file: File | undefined) {
+    if (!file) return;
+    setUploadingKind(kind);
+    try {
+      const formData = new FormData();
+      formData.append("kind", kind);
+      formData.append("file", file);
+      const res = await fetch("/api/profile/media", {
+        method: "POST",
+        body: formData,
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        throw new Error(data.error || "Failed to upload media.");
+      }
+      if (kind === "avatar") {
+        setAvatarUrl(data.url);
+      } else {
+        setBannerUrl(data.url);
+      }
+      toast.success(kind === "avatar" ? "Profile photo updated" : "Cover banner updated");
+      router.refresh();
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : "Could not upload image.");
+    } finally {
+      setUploadingKind(null);
+      if (kind === "avatar" && avatarInputRef.current) avatarInputRef.current.value = "";
+      if (kind === "banner" && bannerInputRef.current) bannerInputRef.current.value = "";
+    }
+  }
+
+  async function handleMediaRemove(kind: "avatar" | "banner") {
+    setUploadingKind(kind);
+    try {
+      const res = await fetch(`/api/profile/media?kind=${kind}`, {
+        method: "DELETE",
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        throw new Error(data.error || "Failed to remove image.");
+      }
+      if (kind === "avatar") {
+        setAvatarUrl(null);
+      } else {
+        setBannerUrl(null);
+      }
+      toast.success(kind === "avatar" ? "Profile photo removed" : "Cover banner removed");
+      router.refresh();
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : "Could not remove image.");
+    } finally {
+      setUploadingKind(null);
+    }
+  }
 
   async function handleSave(e: React.FormEvent) {
     e.preventDefault();
@@ -143,7 +206,135 @@ export function SettingsClient(props: SettingsClientProps) {
       {section === "theme" ? (
         <ThemeStudio />
       ) : (
-        <form onSubmit={handleSave} className="space-y-6 max-w-3xl">
+        <div className="space-y-6 max-w-3xl">
+        <Card className="overflow-hidden">
+          <div className="relative h-36 w-full bg-gradient-to-r from-surface-elevated via-surface to-surface-elevated border-b border-border/70">
+            {bannerUrl ? (
+              <img
+                src={bannerUrl}
+                alt="Profile cover banner"
+                className="h-full w-full object-cover"
+              />
+            ) : (
+              <div className="flex h-full items-center justify-center gap-2 text-xs text-muted-foreground">
+                <ImageIcon className="h-4 w-4 opacity-70" />
+                <span>Add a wide cover banner (recommended 1600x400)</span>
+              </div>
+            )}
+            <div className="absolute right-3 top-3 flex items-center gap-2">
+              <input
+                ref={bannerInputRef}
+                type="file"
+                accept="image/png,image/jpeg,image/webp"
+                className="hidden"
+                onChange={(e) => void handleMediaUpload("banner", e.target.files?.[0])}
+              />
+              <Button
+                type="button"
+                size="sm"
+                variant="secondary"
+                disabled={uploadingKind !== null}
+                onClick={() => bannerInputRef.current?.click()}
+              >
+                {uploadingKind === "banner" ? (
+                  <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                ) : (
+                  <ImageIcon className="h-3.5 w-3.5" />
+                )}
+                {bannerUrl ? "Change banner" : "Upload banner"}
+              </Button>
+              {bannerUrl && (
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="outline"
+                  disabled={uploadingKind !== null}
+                  onClick={() => void handleMediaRemove("banner")}
+                  aria-label="Remove cover banner"
+                >
+                  <Trash2 className="h-3.5 w-3.5" />
+                </Button>
+              )}
+            </div>
+          </div>
+
+          <CardContent className="pt-5">
+            <div className="flex flex-wrap items-center justify-between gap-4">
+              <div className="flex items-center gap-4">
+                <div className="relative -mt-12 h-20 w-20 shrink-0 overflow-hidden rounded-[var(--radius-md)] border-2 border-card bg-surface-elevated kamish-clay flex items-center justify-center">
+                  {avatarUrl ? (
+                    <img
+                      src={avatarUrl}
+                      alt={fullName || "Profile avatar"}
+                      className="h-full w-full object-cover"
+                    />
+                  ) : (
+                    <span className="text-lg font-semibold text-primary">
+                      {(fullName || props.email || "K")
+                        .split(" ")
+                        .map((part) => part[0])
+                        .join("")
+                        .slice(0, 2)
+                        .toUpperCase()}
+                    </span>
+                  )}
+                </div>
+                <div>
+                  <h3 className="text-sm font-semibold text-foreground">Profile Photo &amp; Cover Banner</h3>
+                  <p className="text-xs text-muted-foreground">
+                    JPG, PNG, or WebP via Cloudinary (up to 5 MB avatar, 8 MB banner).
+                  </p>
+                </div>
+              </div>
+
+              <div className="flex items-center gap-2">
+                <input
+                  ref={avatarInputRef}
+                  type="file"
+                  accept="image/png,image/jpeg,image/webp"
+                  className="hidden"
+                  onChange={(e) => void handleMediaUpload("avatar", e.target.files?.[0])}
+                />
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="outline"
+                  disabled={uploadingKind !== null}
+                  onClick={() => avatarInputRef.current?.click()}
+                >
+                  {uploadingKind === "avatar" ? (
+                    <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                  ) : (
+                    <Camera className="h-3.5 w-3.5" />
+                  )}
+                  {avatarUrl ? "Change photo" : "Upload photo"}
+                </Button>
+                {avatarUrl && (
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="ghost"
+                    disabled={uploadingKind !== null}
+                    onClick={() => void handleMediaRemove("avatar")}
+                    aria-label="Remove profile photo"
+                  >
+                    <Trash2 className="h-3.5 w-3.5" />
+                  </Button>
+                )}
+              </div>
+            </div>
+
+            {!props.cloudinaryReady && (
+              <p className="mt-4 rounded-[var(--radius-sm)] border border-warning/30 bg-warning/10 px-3 py-2 text-xs text-foreground">
+                Cloudinary uploads need <code className="font-mono">CLOUDINARY_CLOUD_NAME</code> and{" "}
+                <code className="font-mono">CLOUDINARY_API_KEY</code> added to{" "}
+                <code className="font-mono">.env.local</code> (your API secret is already saved).
+              </p>
+            )}
+          </CardContent>
+        </Card>
+
+        <form onSubmit={handleSave} className="space-y-6">
       <Card>
         <CardHeader>
           <CardTitle className="text-base">Profile &amp; Account</CardTitle>
@@ -390,6 +581,7 @@ export function SettingsClient(props: SettingsClientProps) {
         </Button>
       </div>
     </form>
+        </div>
       )}
     </div>
   );

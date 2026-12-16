@@ -31,6 +31,8 @@ import { cn } from "@/lib/utils";
 export interface KamishHomeProps {
   isAuthenticated: boolean;
   greetingName: string;
+  avatarUrl: string | null;
+  bannerUrl: string | null;
   targetRole: string;
   gamification: {
     level: {
@@ -115,22 +117,51 @@ export function KamishHomeClient(props: KamishHomeProps) {
 
   return (
     <div className="space-y-8">
-      {/* Command Center Header */}
-      <section className="relative overflow-hidden rounded-xl border border-border bg-surface p-6">
-        <div className="flex flex-col gap-6 lg:flex-row lg:items-center lg:justify-between">
-          <div className="flex flex-col items-start gap-4 sm:flex-row">
-            <LearningCompanion
-              mood={companionMood}
-              streakDays={props.gamification.level.currentStreak}
-              levelNumber={props.gamification.level.levelNumber}
+      {/* Command Center Hero Card with optional user Cloudinary Banner & Avatar */}
+      <section className="kamish-clay relative overflow-hidden border border-border/85 bg-surface p-6 sm:p-7">
+        {props.bannerUrl ? (
+          <>
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img
+              src={props.bannerUrl}
+              alt="Profile cover banner"
+              className="pointer-events-none absolute inset-0 h-full w-full object-cover opacity-25"
             />
-            <div className="space-y-1.5">
+            <div
+              aria-hidden
+              className="pointer-events-none absolute inset-0 bg-gradient-to-r from-surface via-surface/92 to-surface/75"
+            />
+          </>
+        ) : null}
+
+        <div className="relative z-10 flex flex-col gap-6 lg:flex-row lg:items-center lg:justify-between">
+          <div className="flex flex-col items-start gap-4 sm:flex-row sm:items-center">
+            <div className="relative">
+              <LearningCompanion
+                mood={companionMood}
+                streakDays={props.gamification.level.currentStreak}
+                levelNumber={props.gamification.level.levelNumber}
+              />
+              {props.avatarUrl ? (
+                // eslint-disable-next-line @next/next/no-img-element
+                <img
+                  src={props.avatarUrl}
+                  alt={props.greetingName}
+                  className="absolute -bottom-1 -right-1 h-8 w-8 rounded-full border-2 border-surface object-cover shadow-md"
+                />
+              ) : null}
+            </div>
+
+            <div className="space-y-2">
               <div className="flex flex-wrap items-center gap-2">
-                <Badge variant="outline" className="font-mono text-[10px] uppercase text-primary">
+                <Badge
+                  variant="outline"
+                  className="rounded-full border-primary/30 bg-primary/10 px-2.5 py-0.5 font-mono text-[10px] uppercase text-primary"
+                >
                   KAMISH · {props.targetRole}
                 </Badge>
                 {props.isAuthenticated ? (
-                  <span className="inline-flex items-center gap-1 text-xs text-muted-foreground tabular-nums">
+                  <span className="inline-flex items-center gap-1.5 rounded-full border border-border bg-surface-elevated/80 px-2.5 py-0.5 text-[11px] text-muted-foreground tabular-nums">
                     <Flame className="h-3.5 w-3.5 text-[var(--warning)]" />
                     {props.gamification.level.currentStreak}d streak ·{" "}
                     {props.gamification.level.totalXp} XP
@@ -142,17 +173,19 @@ export function KamishHomeClient(props: KamishHomeProps) {
                   ? `${greetingPrefix}, ${props.greetingName}`
                   : "Build Your Software Engineering Career Systematically"}
               </h1>
-              <p className="type-secondary max-w-2xl">
+              <p className="type-secondary max-w-xl">
                 {props.isAuthenticated
-                  ? `Level ${props.gamification.level.levelNumber} ${props.gamification.level.levelTitle} — ${props.gamification.level.xpToNextLevel} XP to your next milestone.`
+                  ? `Level ${props.gamification.level.levelNumber} ${props.gamification.level.levelTitle} — ${props.gamification.level.xpToNextLevel} XP to unlock the next rank.`
                   : "Interactive skill-tree roadmaps, pattern-based DSA mastery, system design labs, portfolio project milestones, placement prep, and Groq AI study assistance."}
               </p>
             </div>
           </div>
 
-          <div className="flex flex-wrap items-center gap-2.5">
+          <div className="flex flex-wrap items-center gap-2.5 shrink-0">
             {props.activeRoadmap ? (
-              <MagneticButton onClick={() => (window.location.href = `/roadmaps/${props.activeRoadmap!.slug}`)}>
+              <MagneticButton
+                onClick={() => (window.location.href = `/roadmaps/${props.activeRoadmap!.slug}`)}
+              >
                 <Compass className="h-4 w-4" />
                 Continue {props.activeRoadmap.title}
                 <ArrowRight className="h-3.5 w-3.5" />
@@ -176,7 +209,7 @@ export function KamishHomeClient(props: KamishHomeProps) {
 
         {/* XP Level Strip */}
         {props.isAuthenticated ? (
-          <div className="mt-5 border-t border-border pt-4">
+          <div className="relative z-10 mt-6 border-t border-border/80 pt-4">
             <div className="mb-1.5 flex items-center justify-between text-xs">
               <span className="font-medium text-foreground">
                 Level {props.gamification.level.levelNumber} · {props.gamification.level.levelTitle}
@@ -185,7 +218,7 @@ export function KamishHomeClient(props: KamishHomeProps) {
                 {props.gamification.level.progressPercent}% ({props.gamification.level.xpToNextLevel} XP left)
               </span>
             </div>
-            <div className="h-2 w-full overflow-hidden rounded-full bg-muted">
+            <div className="kamish-clay-inset h-2.5 w-full overflow-hidden rounded-full bg-muted/90 p-0.5">
               <div
                 className="h-full rounded-full bg-primary transition-all"
                 style={{ width: `${props.gamification.level.progressPercent}%` }}
@@ -195,73 +228,79 @@ export function KamishHomeClient(props: KamishHomeProps) {
         ) : null}
       </section>
 
-      {/* Primary Work Grid: Continue Learning + Daily Challenges + Quick Ecosystem Entry */}
+      {/* Primary Work Grid */}
       <div className="grid gap-6 lg:grid-cols-3">
-        {/* Column 1: Active Roadmap + Recommended */}
-        <section className="space-y-4 lg:col-span-2">
-          <div className="flex items-center justify-between">
-            <h2 className="type-section">Recommended for {props.targetRole}</h2>
-            <Link href="/roadmaps" className="text-xs font-medium text-primary hover:underline">
-              View all 12 roadmaps →
-            </Link>
-          </div>
-
-          <div className="grid gap-4 sm:grid-cols-2">
-            {props.activeRoadmap ? (
-              <VelocityTilt className="sm:col-span-2">
-                <div className="flex flex-col justify-between gap-4 rounded-lg border border-primary/40 bg-surface p-5 sm:flex-row sm:items-center">
-                  <div className="space-y-1.5">
-                    <span className="text-[11px] font-medium uppercase tracking-wider text-primary">
-                      Active Track
-                    </span>
-                    <h3 className="text-base font-semibold">{props.activeRoadmap.title}</h3>
-                    <p className="type-secondary text-xs">{props.activeRoadmap.subtitle}</p>
-                    <p className="text-xs text-muted-foreground tabular-nums">
-                      {props.activeRoadmap.completedTopics} / {props.activeRoadmap.totalTopics} topics completed
-                    </p>
-                  </div>
-                  <div className="flex items-center gap-4">
-                    <RoadmapProgress
-                      progress={props.activeRoadmap.completionPercent}
-                      className="h-16 w-16"
-                    />
-                    <Button asChild size="sm">
-                      <Link href={`/roadmaps/${props.activeRoadmap.slug}`}>
-                        Resume
-                        <ArrowRight className="h-3.5 w-3.5" />
-                      </Link>
-                    </Button>
-                  </div>
-                </div>
-              </VelocityTilt>
-            ) : null}
-
-            {props.recommendedRoadmaps.slice(0, 2).map((rm) => (
-              <Link
-                key={rm.slug}
-                href={`/roadmaps/${rm.slug}`}
-                className="group flex flex-col justify-between rounded-lg border border-border bg-surface p-4 transition-colors hover:border-primary/45"
-              >
-                <div>
-                  <div className="flex items-center justify-between text-[11px] text-muted-foreground">
-                    <span className="uppercase">{rm.category}</span>
-                    <span className="tabular-nums">{rm.estHours}h</span>
-                  </div>
-                  <h3 className="mt-1.5 type-card group-hover:text-primary">{rm.title}</h3>
-                  <p className="mt-1 type-secondary line-clamp-2 text-xs">{rm.subtitle}</p>
-                </div>
-                <div className="mt-4 flex items-center justify-between text-xs font-medium text-primary">
-                  <span>{rm.completionPercent}% complete</span>
-                  <ArrowRight className="h-3.5 w-3.5" />
-                </div>
+        {/* Column 1: Active Roadmap + Recommended + Ecosystem */}
+        <section className="space-y-6 lg:col-span-2">
+          <div className="space-y-3.5">
+            <div className="flex items-center justify-between">
+              <h2 className="type-section">Recommended for {props.targetRole}</h2>
+              <Link href="/roadmaps" className="text-xs font-medium text-primary hover:underline">
+                View all 12 roadmaps &rarr;
               </Link>
-            ))}
+            </div>
+
+            <div className="grid gap-4 sm:grid-cols-2">
+              {props.activeRoadmap ? (
+                <VelocityTilt className="sm:col-span-2">
+                  <div className="kamish-clay-interactive flex flex-col justify-between gap-4 border border-primary/35 bg-surface p-5 sm:flex-row sm:items-center">
+                    <div className="space-y-1.5">
+                      <span className="inline-flex items-center rounded-full bg-primary/12 px-2.5 py-0.5 text-[10px] font-semibold uppercase tracking-wider text-primary">
+                        Active Track
+                      </span>
+                      <h3 className="text-base font-semibold text-foreground">
+                        {props.activeRoadmap.title}
+                      </h3>
+                      <p className="type-secondary text-xs">{props.activeRoadmap.subtitle}</p>
+                      <p className="text-xs text-muted-foreground tabular-nums">
+                        {props.activeRoadmap.completedTopics} / {props.activeRoadmap.totalTopics} topics completed
+                      </p>
+                    </div>
+                    <div className="flex items-center gap-4">
+                      <RoadmapProgress
+                        progress={props.activeRoadmap.completionPercent}
+                        className="h-16 w-16"
+                      />
+                      <Button asChild size="sm">
+                        <Link href={`/roadmaps/${props.activeRoadmap.slug}`}>
+                          Resume
+                          <ArrowRight className="h-3.5 w-3.5" />
+                        </Link>
+                      </Button>
+                    </div>
+                  </div>
+                </VelocityTilt>
+              ) : null}
+
+              {props.recommendedRoadmaps.slice(0, 2).map((rm) => (
+                <Link
+                  key={rm.slug}
+                  href={`/roadmaps/${rm.slug}`}
+                  className="kamish-clay-interactive group flex flex-col justify-between border border-border/85 bg-surface p-5 hover:border-primary/45"
+                >
+                  <div>
+                    <div className="flex items-center justify-between text-[11px] text-muted-foreground">
+                      <span className="rounded-full bg-surface-elevated px-2 py-0.5 font-medium uppercase">
+                        {rm.category}
+                      </span>
+                      <span className="tabular-nums">{rm.estHours}h</span>
+                    </div>
+                    <h3 className="mt-2.5 type-card group-hover:text-primary">{rm.title}</h3>
+                    <p className="mt-1 type-secondary line-clamp-2 text-xs">{rm.subtitle}</p>
+                  </div>
+                  <div className="mt-4 flex items-center justify-between border-t border-border/60 pt-3 text-xs font-medium text-primary">
+                    <span>{rm.completionPercent}% complete</span>
+                    <ArrowRight className="h-3.5 w-3.5 transition-transform group-hover:translate-x-0.5" />
+                  </div>
+                </Link>
+              ))}
+            </div>
           </div>
 
-          {/* Ecosystem Navigation Matrix (Distinct Modules) */}
-          <div className="pt-2">
-            <h2 className="type-section mb-3">Engineering Ecosystem</h2>
-            <div className="grid gap-3 sm:grid-cols-2 md:grid-cols-3">
+          {/* Ecosystem Navigation Matrix */}
+          <div className="space-y-3.5">
+            <h2 className="type-section">Engineering Ecosystem</h2>
+            <div className="grid gap-3.5 sm:grid-cols-2 md:grid-cols-3">
               {[
                 {
                   href: "/dsa",
@@ -305,11 +344,15 @@ export function KamishHomeClient(props: KamishHomeProps) {
                   <Link
                     key={mod.href}
                     href={mod.href}
-                    className="rounded-lg border border-border bg-surface p-3.5 transition-colors hover:border-primary/40 hover:bg-surface-elevated/40"
+                    className="kamish-clay-interactive group border border-border/85 bg-surface p-4 hover:border-primary/45"
                   >
-                    <Icon className="h-4 w-4 text-primary" />
-                    <div className="mt-2 text-xs font-semibold text-foreground">{mod.title}</div>
-                    <div className="mt-0.5 text-[11px] leading-snug text-muted-foreground">
+                    <div className="flex h-9 w-9 items-center justify-center rounded-[var(--radius-sm)] bg-primary/12 text-primary shadow-xs">
+                      <Icon className="h-4 w-4" />
+                    </div>
+                    <div className="mt-3 text-xs font-semibold text-foreground group-hover:text-primary">
+                      {mod.title}
+                    </div>
+                    <div className="mt-1 text-[11px] leading-relaxed text-muted-foreground">
                       {mod.desc}
                     </div>
                   </Link>
@@ -319,17 +362,18 @@ export function KamishHomeClient(props: KamishHomeProps) {
           </div>
         </section>
 
-        {/* Column 2: Daily Goals, Sprint Tasks, Revision & Weak Signals */}
+        {/* Column 2: Daily Goals, Revisions, Weak Areas & Sprint Snapshot */}
         <aside className="space-y-4">
-          {/* Daily Challenges */}
-          <div className="rounded-lg border border-border bg-surface p-4">
-            <div className="mb-3 flex items-center justify-between">
+          <div className="kamish-clay border border-border/85 bg-surface p-5">
+            <div className="mb-3.5 flex items-center justify-between">
               <div className="flex items-center gap-2">
-                <Award className="h-4 w-4 text-primary" />
+                <div className="flex h-7 w-7 items-center justify-center rounded-[var(--radius-sm)] bg-primary/12 text-primary">
+                  <Award className="h-3.5 w-3.5" />
+                </div>
                 <h2 className="type-card">Daily Goals</h2>
               </div>
-              <Link href="/progress" className="text-[11px] text-primary hover:underline">
-                Progress →
+              <Link href="/progress" className="text-[11px] font-medium text-primary hover:underline">
+                Progress &rarr;
               </Link>
             </div>
             <div className="space-y-2.5">
@@ -337,10 +381,10 @@ export function KamishHomeClient(props: KamishHomeProps) {
                 <div
                   key={ch.id}
                   className={cn(
-                    "rounded-md border p-3 text-xs",
+                    "kamish-clay-inset border p-3 text-xs",
                     ch.completed
-                      ? "border-[var(--success)]/40 bg-[var(--success)]/8"
-                      : "border-border bg-surface-elevated/40"
+                      ? "border-[var(--success)]/40 bg-[var(--success)]/10"
+                      : "border-border/70 bg-surface-elevated/45"
                   )}
                 >
                   <div className="flex items-start justify-between gap-2">
@@ -348,10 +392,12 @@ export function KamishHomeClient(props: KamishHomeProps) {
                     {ch.completed ? (
                       <CheckCircle2 className="h-4 w-4 shrink-0 text-[var(--success)]" />
                     ) : (
-                      <span className="font-mono text-[10px] text-primary">+{ch.xpReward} XP</span>
+                      <span className="font-mono text-[10px] font-semibold text-primary">
+                        +{ch.xpReward} XP
+                      </span>
                     )}
                   </div>
-                  <p className="mt-0.5 text-[11px] text-muted-foreground">{ch.description}</p>
+                  <p className="mt-1 text-[11px] text-muted-foreground">{ch.description}</p>
                   <div className="mt-2 flex items-center justify-between text-[10px] text-muted-foreground tabular-nums">
                     <span>
                       {Math.min(ch.progressCount, ch.targetCount)} / {ch.targetCount}
@@ -362,27 +408,28 @@ export function KamishHomeClient(props: KamishHomeProps) {
             </div>
           </div>
 
-          {/* Upcoming Revisions & Study Sheets */}
-          <div className="rounded-lg border border-border bg-surface p-4">
-            <div className="mb-2 flex items-center gap-2">
-              <Layers className="h-4 w-4 text-primary" />
-              <h2 className="type-card">Active Recall & Sheets</h2>
+          <div className="kamish-clay border border-border/85 bg-surface p-5">
+            <div className="mb-3 flex items-center gap-2">
+              <div className="flex h-7 w-7 items-center justify-center rounded-[var(--radius-sm)] bg-primary/12 text-primary">
+                <Layers className="h-3.5 w-3.5" />
+              </div>
+              <h2 className="type-card">Active Recall &amp; Sheets</h2>
             </div>
-            <div className="grid grid-cols-2 gap-2 text-center">
+            <div className="grid grid-cols-2 gap-3 text-center">
               <Link
                 href="/revision"
-                className="rounded-md border border-border bg-surface-elevated/40 p-3 hover:border-primary/40"
+                className="kamish-clay-inset border border-border/75 bg-surface-elevated/50 p-3 transition-colors hover:border-primary/45"
               >
-                <div className="type-metric text-lg text-foreground">
+                <div className="type-metric text-xl text-foreground">
                   {props.dueFlashcardsCount}
                 </div>
                 <div className="text-[11px] text-muted-foreground">Cards due</div>
               </Link>
               <Link
                 href="/revision"
-                className="rounded-md border border-border bg-surface-elevated/40 p-3 hover:border-primary/40"
+                className="kamish-clay-inset border border-border/75 bg-surface-elevated/50 p-3 transition-colors hover:border-primary/45"
               >
-                <div className="type-metric text-lg text-foreground">
+                <div className="type-metric text-xl text-foreground">
                   {props.savedSheetsCount}
                 </div>
                 <div className="text-[11px] text-muted-foreground">Study sheets</div>
@@ -390,12 +437,11 @@ export function KamishHomeClient(props: KamishHomeProps) {
             </div>
           </div>
 
-          {/* Weak Areas */}
           {props.weakAreas.length > 0 ? (
-            <div className="rounded-lg border border-[var(--warning)]/35 bg-[var(--warning)]/8 p-4">
+            <div className="kamish-clay border border-[var(--warning)]/35 bg-[var(--warning)]/8 p-5">
               <div className="mb-2 flex items-center gap-2 text-xs font-semibold text-[var(--warning)]">
                 <AlertTriangle className="h-4 w-4" />
-                Recommended Weak-Topic Review
+                Weak-Topic Review Recommended
               </div>
               <div className="space-y-1.5">
                 {props.weakAreas.map((w) => (
@@ -411,29 +457,32 @@ export function KamishHomeClient(props: KamishHomeProps) {
             </div>
           ) : null}
 
-          {/* Active Sprint Plan Snapshot */}
           {props.activePlan ? (
-            <div className="rounded-lg border border-border bg-surface p-4">
-              <div className="mb-2 flex items-center justify-between">
+            <div className="kamish-clay border border-border/85 bg-surface p-5">
+              <div className="mb-2.5 flex items-center justify-between">
                 <div className="flex items-center gap-2">
-                  <CalendarDays className="h-4 w-4 text-primary" />
+                  <div className="flex h-7 w-7 items-center justify-center rounded-[var(--radius-sm)] bg-primary/12 text-primary">
+                    <CalendarDays className="h-3.5 w-3.5" />
+                  </div>
                   <h2 className="type-card">Today&apos;s Sprint Tasks</h2>
                 </div>
-                <Link href="/planner" className="text-[11px] text-primary hover:underline">
-                  Planner →
+                <Link href="/planner" className="text-[11px] font-medium text-primary hover:underline">
+                  Planner &rarr;
                 </Link>
               </div>
-              <p className="mb-2 text-[11px] text-muted-foreground">
+              <p className="mb-2.5 text-[11px] text-muted-foreground">
                 {props.activePlan.displayName} · Target {props.activePlan.currentCompletionDate}
               </p>
               {props.todayPlanTasks.length === 0 ? (
-                <p className="text-xs text-muted-foreground">No sprint tasks scheduled for today.</p>
+                <p className="text-xs text-muted-foreground">
+                  No sprint tasks scheduled for today.
+                </p>
               ) : (
                 <ul className="space-y-1.5">
                   {props.todayPlanTasks.slice(0, 4).map((t) => (
                     <li
                       key={t.id}
-                      className="flex items-center justify-between rounded border border-border px-2.5 py-1.5 text-xs"
+                      className="flex items-center justify-between rounded-[var(--radius-sm)] border border-border/80 bg-surface-elevated/40 px-3 py-2 text-xs"
                     >
                       <span className="truncate">{t.title}</span>
                       <span className="ml-2 shrink-0 font-mono text-[10px] text-muted-foreground">
@@ -445,7 +494,7 @@ export function KamishHomeClient(props: KamishHomeProps) {
               )}
             </div>
           ) : (
-            <div className="rounded-lg border border-border bg-surface p-4">
+            <div className="kamish-clay border border-border/85 bg-surface p-5">
               <div className="flex items-center gap-2">
                 <Sparkles className="h-4 w-4 text-primary" />
                 <h2 className="type-card">Need a Timed Sprint Schedule?</h2>
@@ -453,7 +502,7 @@ export function KamishHomeClient(props: KamishHomeProps) {
               <p className="mt-1 type-secondary text-xs">
                 Generate a deadline-aware daily planner with weekly sprints and catch-up recovery.
               </p>
-              <Button asChild size="sm" variant="outline" className="mt-3 w-full text-xs">
+              <Button asChild size="sm" variant="outline" className="mt-3.5 w-full text-xs">
                 <Link href="/planly/draft">Build timed study plan</Link>
               </Button>
             </div>

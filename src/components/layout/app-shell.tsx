@@ -34,6 +34,7 @@ import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
 import { ThemeToggle } from "@/components/layout/theme-toggle";
 import { SearchExpand, OriginAwareMenu } from "@/components/interactions";
+import { KamishLogoRive } from "@/components/rive/scenes/KamishLogoRive";
 import { useKamishTheme } from "@/components/theme/kamish-theme-provider";
 import { createSupabaseBrowserClient } from "@/lib/auth/supabase-browser";
 import { toast } from "sonner";
@@ -42,6 +43,7 @@ export interface AppShellUser {
   id: string;
   email: string;
   fullName: string;
+  avatarUrl?: string | null;
   levelNumber?: number;
   levelTitle?: string;
   currentStreak?: number;
@@ -256,9 +258,7 @@ export function AppShell({
         <div className="flex h-14 items-center justify-between border-b border-border px-3.5">
           {!collapsed ? (
             <Link href="/home" className="flex items-center gap-2.5">
-              <div className="flex h-7 w-7 items-center justify-center rounded-md bg-primary text-primary-foreground shadow-sm">
-                <span className="font-mono text-xs font-bold">K</span>
-              </div>
+              <KamishLogoRive size={30} />
               <div className="flex flex-col leading-none">
                 <span className="text-sm font-semibold tracking-tight">KAMISH</span>
                 <span className="text-[10px] text-muted-foreground">Developer OS</span>
@@ -267,10 +267,10 @@ export function AppShell({
           ) : (
             <Link
               href="/home"
-              className="mx-auto flex h-7 w-7 items-center justify-center rounded-md bg-primary text-primary-foreground"
+              className="mx-auto flex items-center justify-center"
               aria-label="KAMISH Home"
             >
-              <span className="font-mono text-xs font-bold">K</span>
+              <KamishLogoRive size={30} />
             </Link>
           )}
           <Button
@@ -293,16 +293,30 @@ export function AppShell({
         <div className="border-t border-border p-3">
           {user ? (
             <div className="flex items-center justify-between gap-2">
-              {!collapsed ? (
-                <div className="min-w-0">
-                  <p className="truncate text-xs font-medium text-foreground">
-                    {user.fullName}
-                  </p>
-                  <p className="truncate text-[11px] text-muted-foreground">
-                    L{user.levelNumber ?? 1} {user.levelTitle ?? "Beginner"}
-                  </p>
-                </div>
-              ) : null}
+              <div className="flex min-w-0 items-center gap-2.5">
+                {user.avatarUrl ? (
+                  // eslint-disable-next-line @next/next/no-img-element
+                  <img
+                    src={user.avatarUrl}
+                    alt={user.fullName}
+                    className="h-7 w-7 shrink-0 rounded-full border border-border object-cover"
+                  />
+                ) : (
+                  <div className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-primary/15 text-[11px] font-semibold text-primary">
+                    {(user.fullName[0] ?? "K").toUpperCase()}
+                  </div>
+                )}
+                {!collapsed ? (
+                  <div className="min-w-0">
+                    <p className="truncate text-xs font-medium text-foreground">
+                      {user.fullName}
+                    </p>
+                    <p className="truncate text-[11px] text-muted-foreground">
+                      L{user.levelNumber ?? 1} {user.levelTitle ?? "Beginner"}
+                    </p>
+                  </div>
+                ) : null}
+              </div>
               <Button
                 variant="ghost"
                 size="icon"
@@ -341,9 +355,7 @@ export function AppShell({
           <aside className="relative z-10 flex w-72 max-w-[84vw] flex-col border-r border-border bg-surface">
             <div className="flex h-14 items-center justify-between border-b border-border px-4">
               <Link href="/home" className="flex items-center gap-2 font-semibold">
-                <div className="flex h-7 w-7 items-center justify-center rounded-md bg-primary text-primary-foreground">
-                  <span className="font-mono text-xs font-bold">K</span>
-                </div>
+                <KamishLogoRive size={28} />
                 <span>KAMISH</span>
               </Link>
               <Button
@@ -422,9 +434,21 @@ export function AppShell({
                   <Button
                     variant="outline"
                     size="sm"
-                    className="hidden h-8 gap-1.5 px-2.5 text-xs sm:inline-flex"
+                    className="hidden h-8 gap-2 px-2 text-xs sm:inline-flex"
                   >
-                    <span className="max-w-24 truncate">{user.fullName}</span>
+                    {user.avatarUrl ? (
+                      // eslint-disable-next-line @next/next/no-img-element
+                      <img
+                        src={user.avatarUrl}
+                        alt={user.fullName}
+                        className="h-5 w-5 rounded-full object-cover"
+                      />
+                    ) : (
+                      <span className="flex h-5 w-5 items-center justify-center rounded-full bg-primary/20 text-[10px] font-semibold text-primary">
+                        {(user.fullName[0] ?? "K").toUpperCase()}
+                      </span>
+                    )}
+                    <span className="max-w-24 truncate pr-1">{user.fullName}</span>
                   </Button>
                 }
                 items={[

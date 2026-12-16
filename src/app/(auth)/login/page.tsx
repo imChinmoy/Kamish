@@ -6,7 +6,8 @@ import { useRouter, useSearchParams } from "next/navigation";
 import { useForm } from "react-hook-form";
 import { z } from "zod";
 import { zodResolver } from "@hookform/resolvers/zod";
-import { Compass, Loader2 } from "lucide-react";
+import { Loader2 } from "lucide-react";
+import { KamishLogoRive } from "@/components/rive/scenes/KamishLogoRive";
 import { createSupabaseBrowserClient } from "@/lib/auth/supabase-browser";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
@@ -57,11 +58,12 @@ function LoginForm() {
   return (
     <Card className="w-full max-w-md">
       <CardHeader className="space-y-2">
-        <div className="flex items-center gap-2">
-          <div className="flex h-8 w-8 items-center justify-center rounded-md bg-primary text-primary-foreground">
-            <Compass className="h-4 w-4" />
+        <div className="flex items-center gap-2.5">
+          <KamishLogoRive size={34} />
+          <div className="flex flex-col">
+            <span className="text-sm font-semibold tracking-tight leading-none">KAMISH</span>
+            <span className="text-[11px] text-muted-foreground">Developer OS</span>
           </div>
-          <span className="text-sm font-semibold">Planly</span>
         </div>
         <CardTitle className="text-xl">Sign in to your workspace</CardTitle>
         <CardDescription>

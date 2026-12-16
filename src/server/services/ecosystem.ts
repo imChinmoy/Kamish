@@ -445,6 +445,8 @@ export async function getPersonalizedHomeData(userId: string) {
 
   return {
     greetingName: profile?.fullName || profile?.email?.split("@")[0] || "Engineer",
+    avatarUrl: profile?.avatarUrl ?? null,
+    bannerUrl: profile?.bannerUrl ?? null,
     targetRole: prefs?.targetRole ?? "Software Engineer",
     careerStage: prefs?.careerStage ?? "student",
     gamification,

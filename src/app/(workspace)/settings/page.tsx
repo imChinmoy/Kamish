@@ -1,6 +1,7 @@
 import { requireAuthenticatedUser } from "@/lib/auth/session";
 import { hasConfiguredDatabaseUrl } from "@/lib/db";
 import { getUserSettings } from "@/server/services/productivity";
+import { getCloudinaryConfig } from "@/lib/cloudinary";
 import { SettingsClient } from "@/components/settings/settings-client";
 import { DbSetupBanner } from "@/components/ui/db-setup-banner";
 import { PageHeader } from "@/components/layout/page-header";
@@ -18,16 +19,20 @@ export default async function SettingsPage() {
   }
 
   const { profile, prefs } = await getUserSettings(user.id);
+  const cloudinary = getCloudinaryConfig();
 
   return (
     <div className="space-y-6">
       <PageHeader
         title="Settings"
-        description="Customize your profile, study preferences, theme, and notification rules."
+        description="Customize your profile identity, banner, avatar, theme palette, and study preferences."
       />
       <SettingsClient
         email={profile?.email ?? user.email ?? ""}
         initialFullName={profile?.fullName ?? ""}
+        initialAvatarUrl={profile?.avatarUrl ?? null}
+        initialBannerUrl={profile?.bannerUrl ?? null}
+        cloudinaryReady={cloudinary.isConfigured}
         initialTimezone={profile?.timezone ?? "UTC"}
         initialLanguage={profile?.preferredLanguage ?? "cpp"}
         initialTheme={profile?.themePreference ?? "system"}

@@ -426,7 +426,7 @@ export function applyThemeSettingsToDocument(
     ["--destructive-foreground", "#ffffff"],
     ["--ring", tokens.focusRing],
     ["--focus-ring", tokens.focusRing],
-    ["--radius", settings.radiusStyle === "sharp" ? "0.25rem" : "0.55rem"],
+    ["--radius", settings.radiusStyle === "sharp" ? "0.4rem" : "0.95rem"],
   ];
 
   for (const [k, v] of entries) {

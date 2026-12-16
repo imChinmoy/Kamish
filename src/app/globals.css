@@ -28,7 +28,18 @@
   --destructive-foreground: #ffffff;
   --ring: #4f46e5;
   --focus-ring: #4f46e5;
-  --radius: 0.55rem;
+  --radius: 0.95rem;
+  --clay-shadow:
+    0 8px 20px -10px rgba(15, 23, 42, 0.14),
+    0 2px 6px -2px rgba(15, 23, 42, 0.06),
+    inset 0 1px 0 rgba(255, 255, 255, 0.85),
+    inset 0 -2px 5px rgba(15, 23, 42, 0.05);
+  --clay-shadow-hover:
+    0 14px 28px -12px rgba(15, 23, 42, 0.18),
+    0 4px 10px -2px rgba(15, 23, 42, 0.08),
+    inset 0 1px 0 rgba(255, 255, 255, 0.92),
+    inset 0 -2px 5px rgba(15, 23, 42, 0.06);
+  --clay-inset: inset 0 2px 5px rgba(15, 23, 42, 0.07), inset 0 -1px 0 rgba(255, 255, 255, 0.7);
   --density-pad: 1rem;
   --density-gap: 1rem;
   --motion-scale: 1;
@@ -60,17 +71,32 @@
   --destructive-foreground: #090d16;
   --ring: #818cf8;
   --focus-ring: #818cf8;
+  --clay-shadow:
+    0 12px 28px -14px rgba(0, 0, 0, 0.72),
+    0 4px 10px -4px rgba(0, 0, 0, 0.48),
+    inset 0 1px 0 rgba(255, 255, 255, 0.08),
+    inset 0 -3px 7px rgba(0, 0, 0, 0.42);
+  --clay-shadow-hover:
+    0 16px 34px -12px rgba(0, 0, 0, 0.8),
+    0 6px 14px -4px rgba(0, 0, 0, 0.55),
+    inset 0 1px 0 rgba(255, 255, 255, 0.12),
+    inset 0 -3px 7px rgba(0, 0, 0, 0.45);
+  --clay-inset: inset 0 2px 6px rgba(0, 0, 0, 0.52), inset 0 1px 0 rgba(255, 255, 255, 0.04);
 }
 
 .amoled {
   --background: #000000;
-  --surface: #08090c;
-  --surface-elevated: #111319;
-  --card: #08090c;
-  --popover: #111319;
+  --surface: #090b0f;
+  --surface-elevated: #12151d;
+  --card: #090b0f;
+  --popover: #12151d;
   --muted: #0e1015;
-  --border: #1d2029;
-  --input: #1d2029;
+  --border: #20242e;
+  --input: #20242e;
+  --clay-shadow:
+    0 12px 26px -14px rgba(0, 0, 0, 0.9),
+    inset 0 1px 0 rgba(255, 255, 255, 0.09),
+    inset 0 -2px 6px rgba(0, 0, 0, 0.7);
 }
 
 html[data-font-scale="small"] {
@@ -140,9 +166,9 @@ html[data-motion="reduced"] {
   --color-input: var(--input);
   --color-ring: var(--ring);
   --color-focus-ring: var(--focus-ring);
-  --radius-sm: calc(var(--radius) - 2px);
-  --radius-md: var(--radius);
-  --radius-lg: calc(var(--radius) + 3px);
+  --radius-sm: calc(var(--radius) * 0.6);
+  --radius-md: calc(var(--radius) * 0.85);
+  --radius-lg: calc(var(--radius) * 1.25);
   --font-sans: var(--font-geist-sans), ui-sans-serif, system-ui, sans-serif;
   --font-mono: var(--font-geist-mono), ui-monospace, SFMono-Regular, monospace;
 }
@@ -238,4 +264,40 @@ body {
 
 .kamish-density-gap {
   gap: var(--density-gap);
+}
+
+/* Tasteful Claymorphic Elevation & Consistent Theme Roundness */
+.kamish-clay {
+  border-radius: var(--radius-lg);
+  box-shadow: var(--clay-shadow);
+}
+
+.kamish-clay-interactive {
+  border-radius: var(--radius-lg);
+  box-shadow: var(--clay-shadow);
+  transition: transform 220ms cubic-bezier(0.22, 1, 0.36, 1), box-shadow 220ms cubic-bezier(0.22, 1, 0.36, 1), border-color 180ms ease;
+}
+
+.kamish-clay-interactive:hover {
+  box-shadow: var(--clay-shadow-hover);
+  transform: translateY(-2px);
+}
+
+.kamish-clay-inset {
+  border-radius: var(--radius-md);
+  box-shadow: var(--clay-inset);
+}
+
+html[data-motion="reduced"] .kamish-clay-interactive:hover {
+  transform: none;
+}
+
+/* Clean Scrollbars Hidden (preserves wheel/trackpad/keyboard scroll) */
+.no-scrollbar {
+  -ms-overflow-style: none;
+  scrollbar-width: none;
+}
+
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
 }

@@ -48,6 +48,7 @@ export const profiles = pgTable(
     email: text("email").notNull(),
     fullName: text("full_name").notNull().default(""),
     avatarUrl: text("avatar_url"),
+    bannerUrl: text("banner_url"),
     timezone: text("timezone").notNull().default("UTC"),
     preferredLanguage: text("preferred_language").$type<CodingLanguageOption>().notNull().default("cpp"),
     themePreference: text("theme_preference").$type<"light" | "dark" | "system">().notNull().default("system"),
