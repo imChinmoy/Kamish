@@ -1,0 +1,241 @@
+@import "tailwindcss";
+
+@custom-variant dark (&:is(.dark *));
+
+:root {
+  --background: #f8fafc;
+  --surface: #ffffff;
+  --surface-elevated: #f1f5f9;
+  --card: #ffffff;
+  --card-foreground: #0f172a;
+  --popover: #f1f5f9;
+  --popover-foreground: #0f172a;
+  --foreground: #0f172a;
+  --muted: #f1f5f9;
+  --muted-foreground: #475569;
+  --border: #e2e8f0;
+  --input: #e2e8f0;
+  --primary: #4f46e5;
+  --primary-foreground: #ffffff;
+  --secondary: #e0e7ff;
+  --secondary-foreground: #312e81;
+  --accent: #e0e7ff;
+  --accent-foreground: #312e81;
+  --success: #16a34a;
+  --warning: #d97706;
+  --danger: #dc2626;
+  --destructive: #dc2626;
+  --destructive-foreground: #ffffff;
+  --ring: #4f46e5;
+  --focus-ring: #4f46e5;
+  --radius: 0.55rem;
+  --density-pad: 1rem;
+  --density-gap: 1rem;
+  --motion-scale: 1;
+}
+
+.dark {
+  --background: #090d16;
+  --surface: #101624;
+  --surface-elevated: #161e31;
+  --card: #101624;
+  --card-foreground: #f1f5f9;
+  --popover: #161e31;
+  --popover-foreground: #f1f5f9;
+  --foreground: #f1f5f9;
+  --muted: #151c2c;
+  --muted-foreground: #94a3b8;
+  --border: #1f293d;
+  --input: #1f293d;
+  --primary: #818cf8;
+  --primary-foreground: #090d16;
+  --secondary: #1e2942;
+  --secondary-foreground: #e0e7ff;
+  --accent: #1e2942;
+  --accent-foreground: #e0e7ff;
+  --success: #22c55e;
+  --warning: #f59e0b;
+  --danger: #f87171;
+  --destructive: #f87171;
+  --destructive-foreground: #090d16;
+  --ring: #818cf8;
+  --focus-ring: #818cf8;
+}
+
+.amoled {
+  --background: #000000;
+  --surface: #08090c;
+  --surface-elevated: #111319;
+  --card: #08090c;
+  --popover: #111319;
+  --muted: #0e1015;
+  --border: #1d2029;
+  --input: #1d2029;
+}
+
+html[data-font-scale="small"] {
+  font-size: 14.5px;
+}
+
+html[data-font-scale="default"] {
+  font-size: 16px;
+}
+
+html[data-font-scale="large"] {
+  font-size: 17.5px;
+}
+
+html[data-density="compact"] {
+  --density-pad: 0.75rem;
+  --density-gap: 0.65rem;
+}
+
+html[data-density="comfortable"] {
+  --density-pad: 1rem;
+  --density-gap: 1rem;
+}
+
+html[data-density="spacious"] {
+  --density-pad: 1.35rem;
+  --density-gap: 1.35rem;
+}
+
+html[data-motion="subtle"] {
+  --motion-scale: 0.55;
+}
+
+html[data-motion="reduced"] {
+  --motion-scale: 0;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  :root {
+    --motion-scale: 0;
+  }
+}
+
+@theme inline {
+  --color-background: var(--background);
+  --color-surface: var(--surface);
+  --color-surface-elevated: var(--surface-elevated);
+  --color-foreground: var(--foreground);
+  --color-card: var(--card);
+  --color-card-foreground: var(--card-foreground);
+  --color-popover: var(--popover);
+  --color-popover-foreground: var(--popover-foreground);
+  --color-primary: var(--primary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-secondary: var(--secondary);
+  --color-secondary-foreground: var(--secondary-foreground);
+  --color-muted: var(--muted);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-accent: var(--accent);
+  --color-accent-foreground: var(--accent-foreground);
+  --color-success: var(--success);
+  --color-warning: var(--warning);
+  --color-danger: var(--danger);
+  --color-destructive: var(--destructive);
+  --color-destructive-foreground: var(--destructive-foreground);
+  --color-border: var(--border);
+  --color-input: var(--input);
+  --color-ring: var(--ring);
+  --color-focus-ring: var(--focus-ring);
+  --radius-sm: calc(var(--radius) - 2px);
+  --radius-md: var(--radius);
+  --radius-lg: calc(var(--radius) + 3px);
+  --font-sans: var(--font-geist-sans), ui-sans-serif, system-ui, sans-serif;
+  --font-mono: var(--font-geist-mono), ui-monospace, SFMono-Regular, monospace;
+}
+
+* {
+  border-color: var(--border);
+}
+
+*:focus-visible {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: 2px;
+}
+
+body {
+  background-color: var(--background);
+  color: var(--foreground);
+  font-feature-settings: "cv02", "cv03", "cv04", "cv11";
+  -webkit-font-smoothing: antialiased;
+  line-height: 1.55;
+}
+
+/* Deliberate KAMISH Typography Scale */
+.type-display {
+  font-size: clamp(1.75rem, 2.5vw, 2.35rem);
+  font-weight: 600;
+  letter-spacing: -0.025em;
+  line-height: 1.18;
+}
+
+.type-page {
+  font-size: clamp(1.25rem, 1.8vw, 1.625rem);
+  font-weight: 600;
+  letter-spacing: -0.02em;
+  line-height: 1.25;
+}
+
+.type-section {
+  font-size: 1.05rem;
+  font-weight: 600;
+  letter-spacing: -0.012em;
+  line-height: 1.35;
+}
+
+.type-card {
+  font-size: 0.9375rem;
+  font-weight: 600;
+  letter-spacing: -0.008em;
+  line-height: 1.4;
+}
+
+.type-body {
+  font-size: 0.9rem;
+  line-height: 1.6;
+}
+
+.type-secondary {
+  font-size: 0.84rem;
+  color: var(--muted-foreground);
+  line-height: 1.5;
+}
+
+.type-label {
+  font-size: 0.78rem;
+  font-weight: 500;
+  letter-spacing: 0.01em;
+}
+
+.type-meta {
+  font-size: 0.74rem;
+  color: var(--muted-foreground);
+  letter-spacing: 0.01em;
+}
+
+.type-code {
+  font-family: var(--font-mono);
+  font-size: 0.82rem;
+  line-height: 1.55;
+}
+
+.type-metric {
+  font-variant-numeric: tabular-nums;
+  font-weight: 600;
+  letter-spacing: -0.02em;
+}
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
+
+.kamish-density-pad {
+  padding: var(--density-pad);
+}
+
+.kamish-density-gap {
+  gap: var(--density-gap);
+}

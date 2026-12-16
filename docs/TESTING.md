@@ -1,0 +1,27 @@
+# Testing Strategy & Verification Matrix
+
+## 1. Automated Static & Unit Checks (2026-12-16)
+- `npm run typecheck` (`tsc --noEmit`) — **PASSED** (`0` errors)
+- `npm run lint` (`eslint .`) — **PASSED** (`0` errors, `0` warnings)
+- `npm test` (`vitest run`) — **PASSED** (`3` test files, `21` tests):
+  - `tests/unit/engine.test.ts` (`12` tests): Scheduling, prioritization, workload interleaving, deadline feasibility, missed-day recovery.
+  - `tests/unit/validations.test.ts` (`5` tests): Zod validation contracts & study streak calculation.
+  - `tests/unit/gamification.test.ts` (`4` tests): Deterministic XP -> 7-level progression, SM-2 spaced repetition review scaling/reset, 8 curated theme palettes + AMOLED resolution, theme/AI Zod schemas.
+- `npm run build` (`next build`) — **PASSED** (51 App Router pages & API endpoints compiled cleanly)
+
+## 2. Database Migration, RLS & Seed Verification
+- `npx drizzle-kit generate` → `drizzle/0001_clammy_mathemanic.sql`
+- `npm run db:migrate` — **PASSED** (`45` tables verified in `public` schema)
+- `drizzle/rls-policies.sql` — **PASSED** (`45/45` public tables with `rowsecurity = true`)
+- `npm run db:seed` — **PASSED** (`7` subjects, `29` topics, `12` roadmaps [`48` nodes], `10` achievements, `6` resources, `4` projects, `6` placement tracks)
+
+## 3. Live Full-Stack E2E, Groq AI & Chromium Browser Checks
+- **API, DB, Auth, Gamification & Groq (`openai/gpt-oss-120b`):**
+  - Live Postgres global search (`/api/search?q=Frontend`) — **PASSED**
+  - Theme Studio persistence (`PATCH`/`GET /api/theme` with AMOLED, Graphite Lime, custom hex tokens, compact density, large font, sharp corners) — **PASSED**
+  - Roadmap topic completion + anti-farm duplicate XP guard (`awarded: true` on first complete, `awarded: false` on repeat) — **PASSED**
+  - Bookmark toggling (`/api/saved`), SM-2 flashcard creation & rating (`/api/revision`), Project milestone completion (`/api/projects`) — **PASSED**
+  - Live Groq AI (`openai/gpt-oss-120b`): contextual chat (`/api/ai/chat`), study sheet + 3 flashcards generation, MCQ generation & evaluation, and cross-user ownership denial (`404`) — **PASSED**
+  - All 14 KAMISH SSR workspace routes (`/home`, `/explore`, `/roadmaps`, `/roadmaps/frontend`, `/dsa`, `/learn`, `/system-design`, `/projects`, `/placement`, `/assistant`, `/progress`, `/revision`, `/saved`, `/settings`) returned HTTP `200` — **PASSED**
+- **Chromium Browser Visual & Runtime Checks (`rea-agents`):**
+  - Desktop (`1280x800`) across `/home`, `/roadmaps`, `/roadmaps/frontend`, `/dsa`, `/system-design`, `/projects`, `/placement` and Mobile (`390x844`) across `/home`, `/roadmaps/frontend`, `/projects` inspected visually; spacing & responsive layout fixes applied and re-verified with clean build.
