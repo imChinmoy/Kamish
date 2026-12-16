@@ -1,6 +1,6 @@
 -- Defense-in-depth Row Level Security (RLS) policies for Supabase PostgreSQL.
--- Apply after Drizzle migrations. Drizzle connects with the server DB role, while
--- enabling RLS protects exposed public schema tables against unintended Data API access.
+-- Server Drizzle client runs with the privileged DB role; enabling strict RLS protects
+-- exposed public schema tables against direct Data API tampering.
 
 -- Catalog tables: read-only for authenticated users
 DO $$
@@ -33,7 +33,7 @@ BEGIN
   END LOOP;
 END $$;
 
--- User profile
+-- User profile (owner select / insert / update / delete)
 ALTER TABLE profiles ENABLE ROW LEVEL SECURITY;
 DROP POLICY IF EXISTS "profiles_owner_select" ON profiles;
 CREATE POLICY "profiles_owner_select" ON profiles
@@ -46,8 +46,36 @@ CREATE POLICY "profiles_owner_update" ON profiles
   FOR UPDATE TO authenticated
   USING ((select auth.uid()) = id)
   WITH CHECK ((select auth.uid()) = id);
+DROP POLICY IF EXISTS "profiles_owner_delete" ON profiles;
+CREATE POLICY "profiles_owner_delete" ON profiles
+  FOR DELETE TO authenticated USING ((select auth.uid()) = id);
 
--- Helper macro note: all user-owned tables enforce (select auth.uid()) = user_id
+-- Server-managed progression & audit tables: SELECT-only for authenticated clients
+-- Prevents direct client tampering with XP, levels, achievements, or audit logs via Supabase Data API.
+DO $$
+DECLARE
+  ro_tbl text;
+  server_managed_tables text[] := ARRAY[
+    'user_levels',
+    'xp_transactions',
+    'user_achievements',
+    'user_daily_challenges',
+    'task_history'
+  ];
+BEGIN
+  FOREACH ro_tbl IN ARRAY server_managed_tables LOOP
+    EXECUTE format('ALTER TABLE %I ENABLE ROW LEVEL SECURITY', ro_tbl);
+    EXECUTE format('DROP POLICY IF EXISTS %I ON %I', ro_tbl || '_owner_all', ro_tbl);
+    EXECUTE format('DROP POLICY IF EXISTS %I ON %I', ro_tbl || '_owner_select', ro_tbl);
+    EXECUTE format(
+      'CREATE POLICY %I ON %I FOR SELECT TO authenticated USING ((select auth.uid()) = user_id)',
+      ro_tbl || '_owner_select',
+      ro_tbl
+    );
+  END LOOP;
+END $$;
+
+-- User-owned workspace tables: strict owner check via (select auth.uid()) = user_id
 DO $$
 DECLARE
   tbl text;
@@ -65,14 +93,9 @@ DECLARE
     'practice_records',
     'sprint_notes',
     'milestones',
-    'task_history',
     'notifications',
     'custom_themes',
     'user_roadmap_progress',
-    'user_levels',
-    'xp_transactions',
-    'user_achievements',
-    'user_daily_challenges',
     'ai_conversations',
     'ai_messages',
     'generated_questions',

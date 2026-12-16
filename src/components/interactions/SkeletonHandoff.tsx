@@ -22,7 +22,7 @@ export function SkeletonHandoff({
 
   if (loading) {
     return (
-      <div className={cn("animate-pulse", reducedMotion && "animate-none", className)}>
+      <div aria-busy="true" className={cn(className)}>
         {skeleton}
       </div>
     );
@@ -30,12 +30,9 @@ export function SkeletonHandoff({
 
   return (
     <div
-      className={cn(className)}
-      style={{
-        animation: reducedMotion ? "none" : "kamishFadeIn 220ms cubic-bezier(0.22, 1, 0.36, 1)",
-      }}
+      aria-busy="false"
+      className={cn(!reducedMotion && "kamish-handoff-enter", className)}
     >
-      <style>{`@keyframes kamishFadeIn { from { opacity: 0.35; transform: translateY(2px); } to { opacity: 1; transform: translateY(0); } }`}</style>
       {children}
     </div>
   );

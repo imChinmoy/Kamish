@@ -2,7 +2,9 @@
 
 import * as React from "react";
 import Link from "next/link";
+import dynamic from "next/dynamic";
 import { useRouter } from "next/navigation";
+import { ChartSkeleton } from "@/components/feedback/skeleton";
 import {
   AlertTriangle,
   BarChart2,
@@ -21,15 +23,10 @@ import {
   SlidersHorizontal,
   XCircle,
 } from "lucide-react";
-import {
-  Bar,
-  BarChart,
-  CartesianGrid,
-  ResponsiveContainer,
-  Tooltip as RechartsTooltip,
-  XAxis,
-  YAxis,
-} from "recharts";
+const LazySprintPerformanceChart = dynamic(
+  () => import("./sprint-performance-chart").then((m) => m.SprintPerformanceChart),
+  { ssr: false, loading: () => <ChartSkeleton /> }
+);
 import { cn, formatMinutes, formatShortDate } from "@/lib/utils";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -1118,26 +1115,15 @@ export function PlanWorkspaceClient(props: PlanWorkspaceProps) {
               Planned vs. actual study minutes across each day in this sprint.
             </DialogDescription>
           </DialogHeader>
-          <div className="h-64 w-full pt-2">
-            <ResponsiveContainer width="100%" height="100%">
-              <BarChart
-                data={props.days
-                  .filter((d) => d.sprintId === perfSprintTarget?.id)
-                  .map((d) => ({
-                    day: `Day ${d.sprintDayNo}`,
-                    Planned: d.estMinutes,
-                    Actual: d.actualMinutes,
-                  }))}
-              >
-                <CartesianGrid strokeDasharray="3 3" opacity={0.25} />
-                <XAxis dataKey="day" fontSize={12} />
-                <YAxis fontSize={12} unit="m" />
-                <RechartsTooltip />
-                <Bar dataKey="Planned" fill="#94a3b8" radius={[4, 4, 0, 0]} />
-                <Bar dataKey="Actual" fill="#2563eb" radius={[4, 4, 0, 0]} />
-              </BarChart>
-            </ResponsiveContainer>
-          </div>
+          <LazySprintPerformanceChart
+            data={props.days
+              .filter((d) => d.sprintId === perfSprintTarget?.id)
+              .map((d) => ({
+                day: `Day ${d.sprintDayNo}`,
+                Planned: d.estMinutes,
+                Actual: d.actualMinutes,
+              }))}
+          />
         </DialogContent>
       </Dialog>
 

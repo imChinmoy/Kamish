@@ -4,6 +4,8 @@ import { db, hasConfiguredDatabaseUrl, schema } from "@/lib/db";
 import { ensureProfileRecord, getAuthenticatedUser } from "@/lib/auth/session";
 import { serverErrorResponse, validationErrorResponse } from "@/lib/api/response";
 import { ThemePreferencesPatchSchema } from "@/lib/validations/kamish";
+import { invalidateUserPreferencesCaches } from "@/lib/redis";
+import { assertSameOrigin } from "@/lib/security";
 import { DEFAULT_USER_THEME_SETTINGS } from "@/lib/theme/palettes";
 import type { ThemeMode } from "@/types/kamish";
 
@@ -47,6 +49,10 @@ export async function GET() {
 }
 
 export async function PATCH(request: Request) {
+  const originCheck = assertSameOrigin(request);
+  if (!originCheck.ok) {
+    return NextResponse.json({ error: "Cross-origin request rejected." }, { status: 403 });
+  }
   const user = await getAuthenticatedUser();
   if (!user) {
     // Allow guest usage via localStorage without spamming 401 errors on theme toggles
@@ -139,6 +145,7 @@ export async function PATCH(request: Request) {
       }
     });
 
+    await invalidateUserPreferencesCaches(user.id);
     return NextResponse.json({ persisted: "database" });
   } catch (err) {
     return serverErrorResponse(err, "Failed to update theme preferences.");

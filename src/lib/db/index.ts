@@ -20,12 +20,18 @@ function createPgClient() {
         "Set DATABASE_URL and DIRECT_URL before executing Drizzle queries."
     );
   }
-  // prepare: false is required when connecting through Supabase's PgBouncer transaction pooler (port 6543)
+
+  const isServerless = Boolean(process.env.VERCEL || process.env.AWS_LAMBDA_FUNCTION_NAME);
+  // Keep pool size compact for PgBouncer transaction pooler (port 6543) with prepare: false
   return postgres(connectionString, {
     prepare: false,
-    max: 10,
+    max: isServerless ? 3 : 8,
     idle_timeout: 20,
+    max_lifetime: 1800,
     connect_timeout: 10,
+    connection: {
+      statement_timeout: 15_000,
+    },
   });
 }
 

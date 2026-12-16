@@ -1,74 +1,77 @@
-import { desc, eq, sql } from "drizzle-orm";
+import { and, desc, eq, inArray, sql } from "drizzle-orm";
 import { db, schema } from "@/lib/db";
 import { computeLevelFromXp } from "@/engine/gamification";
 import { todayIsoUtc } from "@/lib/utils";
+import {
+  RedisKeys,
+  cacheGetOrSet,
+  invalidateUserOverviewCaches,
+} from "@/lib/redis";
 
-const ensuredChallengeDates = new Set<string>();
+type DbTx = Parameters<Parameters<typeof db.transaction>[0]>[0];
+type DbLike = typeof db | DbTx;
 
 export async function ensureDailyChallengesForDate(dateIso = todayIsoUtc()) {
-  if (ensuredChallengeDates.has(dateIso)) {
-    return db
-      .select()
-      .from(schema.dailyChallenges)
-      .where(eq(schema.dailyChallenges.challengeDate, dateIso));
-  }
+  return await cacheGetOrSet(
+    RedisKeys.catalogChallenges(dateIso),
+    { ttlSeconds: 21_600, lockTtlMs: 4000 },
+    async () => {
+      const existing = await db
+        .select()
+        .from(schema.dailyChallenges)
+        .where(eq(schema.dailyChallenges.challengeDate, dateIso));
 
-  const existing = await db
-    .select()
-    .from(schema.dailyChallenges)
-    .where(eq(schema.dailyChallenges.challengeDate, dateIso));
+      if (existing.length >= 3) {
+        return existing;
+      }
 
-  if (existing.length >= 3) {
-    ensuredChallengeDates.add(dateIso);
-    return existing;
-  }
+      const templates = [
+        {
+          challengeDate: dateIso,
+          slug: "daily-roadmap-step",
+          title: "Advance a Roadmap Milestone",
+          description: "Complete at least 1 topic node in any engineering roadmap.",
+          challengeType: "roadmap_topic" as const,
+          targetCount: 1,
+          xpReward: 45,
+        },
+        {
+          challengeDate: dateIso,
+          slug: "daily-practice-duo",
+          title: "Pattern Sharpening",
+          description: "Log or solve 2 DSA / CS practice problems today.",
+          challengeType: "practice_problem" as const,
+          targetCount: 2,
+          xpReward: 55,
+        },
+        {
+          challengeDate: dateIso,
+          slug: "daily-revision-cards",
+          title: "Active Recall Check-in",
+          description: "Review 3 spaced-repetition flashcards in the Revision Center.",
+          challengeType: "revision_review" as const,
+          targetCount: 3,
+          xpReward: 40,
+        },
+      ];
 
-  const templates = [
-    {
-      challengeDate: dateIso,
-      slug: "daily-roadmap-step",
-      title: "Advance a Roadmap Milestone",
-      description: "Complete at least 1 topic node in any engineering roadmap.",
-      challengeType: "roadmap_topic" as const,
-      targetCount: 1,
-      xpReward: 45,
-    },
-    {
-      challengeDate: dateIso,
-      slug: "daily-practice-duo",
-      title: "Pattern Sharpening",
-      description: "Log or solve 2 DSA / CS practice problems today.",
-      challengeType: "practice_problem" as const,
-      targetCount: 2,
-      xpReward: 55,
-    },
-    {
-      challengeDate: dateIso,
-      slug: "daily-revision-cards",
-      title: "Active Recall Check-in",
-      description: "Review 3 spaced-repetition flashcards in the Revision Center.",
-      challengeType: "revision_review" as const,
-      targetCount: 3,
-      xpReward: 40,
-    },
-  ];
+      await db.insert(schema.dailyChallenges).values(templates).onConflictDoNothing();
 
-  await db.insert(schema.dailyChallenges).values(templates).onConflictDoNothing();
-  ensuredChallengeDates.add(dateIso);
-
-  return db
-    .select()
-    .from(schema.dailyChallenges)
-    .where(eq(schema.dailyChallenges.challengeDate, dateIso));
+      return await db
+        .select()
+        .from(schema.dailyChallenges)
+        .where(eq(schema.dailyChallenges.challengeDate, dateIso));
+    }
+  );
 }
 
-export async function ensureUserLevelRow(userId: string) {
-  const existing = await db.query.userLevels.findFirst({
+export async function ensureUserLevelRow(userId: string, conn: DbLike = db) {
+  const existing = await conn.query.userLevels.findFirst({
     where: eq(schema.userLevels.userId, userId),
   });
   if (existing) return existing;
 
-  const [created] = await db
+  const [created] = await conn
     .insert(schema.userLevels)
     .values({
       userId,
@@ -83,10 +86,54 @@ export async function ensureUserLevelRow(userId: string) {
 
   return (
     created ??
-    (await db.query.userLevels.findFirst({
+    (await conn.query.userLevels.findFirst({
       where: eq(schema.userLevels.userId, userId),
     }))!
   );
+}
+
+async function applyAtomicXpDelta(
+  tx: DbTx,
+  userId: string,
+  xpDelta: number,
+  today: string,
+  yesterday: string
+) {
+  const levelRow = await ensureUserLevelRow(userId, tx);
+  let nextStreak = levelRow.currentStreak;
+  if (levelRow.lastActiveDate !== today) {
+    nextStreak = levelRow.lastActiveDate === yesterday ? levelRow.currentStreak + 1 : 1;
+  }
+  const nextLongest = Math.max(levelRow.longestStreak, nextStreak);
+
+  // Atomic increment avoids lost updates under concurrent writes
+  const [updated] = await tx
+    .update(schema.userLevels)
+    .set({
+      totalXp: sql`${schema.userLevels.totalXp} + ${xpDelta}`,
+      currentStreak: nextStreak,
+      longestStreak: nextLongest,
+      lastActiveDate: today,
+      updatedAt: new Date(),
+    })
+    .where(eq(schema.userLevels.userId, userId))
+    .returning();
+
+  const computed = computeLevelFromXp(updated.totalXp);
+  if (
+    computed.levelNumber !== updated.levelNumber ||
+    computed.levelTitle !== updated.levelTitle
+  ) {
+    await tx
+      .update(schema.userLevels)
+      .set({
+        levelNumber: computed.levelNumber,
+        levelTitle: computed.levelTitle,
+      })
+      .where(eq(schema.userLevels.userId, userId));
+  }
+
+  return updated.totalXp;
 }
 
 /** Deterministic idempotent XP award guarded by unique (user_id, event_key). */
@@ -106,116 +153,139 @@ export async function awardXpAndSync(params: {
   xpAmount: number;
   description: string;
 }) {
-  if (params.xpAmount <= 0) return { awarded: false, totalXp: 0, unlockedAchievements: [] as string[] };
+  if (params.xpAmount <= 0) {
+    return { awarded: false, totalXp: 0, unlockedAchievements: [] as string[] };
+  }
 
   const today = todayIsoUtc();
   const yesterday = new Date(Date.now() - 86_400_000).toISOString().slice(0, 10);
+  const todaysChallenges = await ensureDailyChallengesForDate(today);
 
-  const inserted = await db
-    .insert(schema.xpTransactions)
-    .values({
-      userId: params.userId,
-      eventKey: params.eventKey,
-      sourceType: params.sourceType,
-      sourceId: params.sourceId,
-      xpAmount: params.xpAmount,
-      description: params.description,
-    })
-    .onConflictDoNothing()
-    .returning({ id: schema.xpTransactions.id });
-
-  const levelRow = await ensureUserLevelRow(params.userId);
-
-  if (inserted.length > 0) {
-    const newXp = levelRow.totalXp + params.xpAmount;
-    const computed = computeLevelFromXp(newXp);
-    let nextStreak = levelRow.currentStreak;
-    if (levelRow.lastActiveDate !== today) {
-      nextStreak = levelRow.lastActiveDate === yesterday ? levelRow.currentStreak + 1 : 1;
-    }
-    const nextLongest = Math.max(levelRow.longestStreak, nextStreak);
-
-    await db
-      .update(schema.userLevels)
-      .set({
-        totalXp: newXp,
-        levelNumber: computed.levelNumber,
-        levelTitle: computed.levelTitle,
-        currentStreak: nextStreak,
-        longestStreak: nextLongest,
-        lastActiveDate: today,
-        updatedAt: new Date(),
+  const txResult = await db.transaction(async (tx) => {
+    const inserted = await tx
+      .insert(schema.xpTransactions)
+      .values({
+        userId: params.userId,
+        eventKey: params.eventKey,
+        sourceType: params.sourceType,
+        sourceId: params.sourceId,
+        xpAmount: params.xpAmount,
+        description: params.description,
       })
-      .where(eq(schema.userLevels.userId, params.userId));
-  }
+      .onConflictDoNothing()
+      .returning({ id: schema.xpTransactions.id });
 
-  // Progress matching daily challenges for today
-  const challengeTypeMap: Partial<
-    Record<
-      typeof params.sourceType,
-      "roadmap_topic" | "practice_problem" | "revision_review" | "study_minutes"
-    >
-  > = {
-    roadmap_topic: "roadmap_topic",
-    practice_problem: "practice_problem",
-    revision_review: "revision_review",
-  };
-  const chType = challengeTypeMap[params.sourceType];
-  if (inserted.length > 0 && chType) {
-    const todays = await ensureDailyChallengesForDate(today);
-    for (const ch of todays.filter((c) => c.challengeType === chType)) {
-      const existingProg = (
-        await db
+    let latestXp = (await ensureUserLevelRow(params.userId, tx)).totalXp;
+
+    if (inserted.length > 0) {
+      latestXp = await applyAtomicXpDelta(tx, params.userId, params.xpAmount, today, yesterday);
+
+      const challengeTypeMap: Partial<
+        Record<
+          typeof params.sourceType,
+          "roadmap_topic" | "practice_problem" | "revision_review" | "study_minutes"
+        >
+      > = {
+        roadmap_topic: "roadmap_topic",
+        practice_problem: "practice_problem",
+        revision_review: "revision_review",
+      };
+      const chType = challengeTypeMap[params.sourceType];
+      const matchingChallenges = chType
+        ? todaysChallenges.filter((c) => c.challengeType === chType)
+        : [];
+
+      if (matchingChallenges.length > 0) {
+        const chIds = matchingChallenges.map((c) => c.id);
+        const existingRows = await tx
           .select()
           .from(schema.userDailyChallenges)
-          .where(eq(schema.userDailyChallenges.userId, params.userId))
-      ).find((u) => u.challengeId === ch.id);
+          .where(
+            and(
+              eq(schema.userDailyChallenges.userId, params.userId),
+              inArray(schema.userDailyChallenges.challengeId, chIds)
+            )
+          );
+        const existingMap = new Map(existingRows.map((r) => [r.challengeId, r]));
 
-      const nextCount = (existingProg?.progressCount ?? 0) + 1;
-      const nowComplete = !existingProg?.completedAt && nextCount >= ch.targetCount;
+        for (const ch of matchingChallenges) {
+          const existingProg = existingMap.get(ch.id);
+          const nextCount = (existingProg?.progressCount ?? 0) + 1;
+          const nowComplete = !existingProg?.completedAt && nextCount >= ch.targetCount;
 
-      if (existingProg) {
-        await db
-          .update(schema.userDailyChallenges)
-          .set({
-            progressCount: nextCount,
-            completedAt: existingProg.completedAt ?? (nowComplete ? new Date() : null),
-            updatedAt: new Date(),
-          })
-          .where(eq(schema.userDailyChallenges.id, existingProg.id));
-      } else {
-        await db.insert(schema.userDailyChallenges).values({
-          userId: params.userId,
-          challengeId: ch.id,
-          progressCount: nextCount,
-          completedAt: nowComplete ? new Date() : null,
-        });
-      }
+          await tx
+            .insert(schema.userDailyChallenges)
+            .values({
+              userId: params.userId,
+              challengeId: ch.id,
+              progressCount: nextCount,
+              completedAt: nowComplete ? new Date() : null,
+            })
+            .onConflictDoUpdate({
+              target: [
+                schema.userDailyChallenges.userId,
+                schema.userDailyChallenges.challengeId,
+              ],
+              set: {
+                progressCount: nextCount,
+                completedAt: existingProg?.completedAt ?? (nowComplete ? new Date() : null),
+                updatedAt: new Date(),
+              },
+            });
 
-      if (nowComplete) {
-        await awardXpAndSync({
-          userId: params.userId,
-          eventKey: `challenge:${ch.challengeDate}:${ch.slug}`,
-          sourceType: "daily_challenge",
-          sourceId: String(ch.id),
-          xpAmount: ch.xpReward,
-          description: `Daily challenge: ${ch.title}`,
-        });
+          if (nowComplete) {
+            const chTx = await tx
+              .insert(schema.xpTransactions)
+              .values({
+                userId: params.userId,
+                eventKey: `challenge:${ch.challengeDate}:${ch.slug}`,
+                sourceType: "daily_challenge",
+                sourceId: String(ch.id),
+                xpAmount: ch.xpReward,
+                description: `Daily challenge: ${ch.title}`,
+              })
+              .onConflictDoNothing()
+              .returning({ id: schema.xpTransactions.id });
+
+            if (chTx.length > 0) {
+              latestXp = await applyAtomicXpDelta(
+                tx,
+                params.userId,
+                ch.xpReward,
+                today,
+                yesterday
+              );
+            }
+          }
+        }
       }
     }
-  }
 
-  const unlockedAchievements = await syncUserAchievements(params.userId);
-  const refreshed = await ensureUserLevelRow(params.userId);
+    const unlockedAchievements = await syncUserAchievementsInTx(
+      tx,
+      params.userId,
+      today,
+      yesterday
+    );
+    const refreshed = await ensureUserLevelRow(params.userId, tx);
 
-  return {
-    awarded: inserted.length > 0,
-    totalXp: refreshed.totalXp,
-    unlockedAchievements,
-  };
+    return {
+      awarded: inserted.length > 0,
+      totalXp: Math.max(latestXp, refreshed.totalXp),
+      unlockedAchievements,
+    };
+  });
+
+  await invalidateUserOverviewCaches(params.userId, true);
+  return txResult;
 }
 
-export async function syncUserAchievements(userId: string): Promise<string[]> {
+async function syncUserAchievementsInTx(
+  tx: DbTx,
+  userId: string,
+  today: string,
+  yesterday: string
+): Promise<string[]> {
   const [
     allAchievements,
     alreadyUnlocked,
@@ -226,48 +296,73 @@ export async function syncUserAchievements(userId: string): Promise<string[]> {
     [{ practiceCount }],
     [{ reviewCount }],
     [{ interviewCount }],
-    projRows,
+    [{ milestonesTotal }],
   ] = await Promise.all([
-    db.select().from(schema.achievements),
-    db.select().from(schema.userAchievements).where(eq(schema.userAchievements.userId, userId)),
-    ensureUserLevelRow(userId),
-    db
+    cacheGetOrSet(RedisKeys.catalogAchievements(), { ttlSeconds: 3600 }, async () =>
+      db.select().from(schema.achievements)
+    ),
+    tx
+      .select({ achievementId: schema.userAchievements.achievementId })
+      .from(schema.userAchievements)
+      .where(eq(schema.userAchievements.userId, userId)),
+    ensureUserLevelRow(userId, tx),
+    tx
       .select({ roadmapDone: sql<number>`count(*)::int` })
       .from(schema.userRoadmapProgress)
-      .where(sql`${schema.userRoadmapProgress.userId} = ${userId} AND ${schema.userRoadmapProgress.status} = 'completed'`),
-    db
+      .where(
+        and(
+          eq(schema.userRoadmapProgress.userId, userId),
+          eq(schema.userRoadmapProgress.status, "completed")
+        )
+      ),
+    tx
       .select({ sdDone: sql<number>`count(*)::int` })
       .from(schema.userRoadmapProgress)
       .innerJoin(schema.roadmaps, eq(schema.userRoadmapProgress.roadmapId, schema.roadmaps.id))
-      .where(sql`${schema.userRoadmapProgress.userId} = ${userId} AND ${schema.userRoadmapProgress.status} = 'completed' AND ${schema.roadmaps.category} = 'system-design'`),
-    db
-      .select({ distinctRoadmaps: sql<number>`count(distinct ${schema.userRoadmapProgress.roadmapId})::int` })
+      .where(
+        and(
+          eq(schema.userRoadmapProgress.userId, userId),
+          eq(schema.userRoadmapProgress.status, "completed"),
+          eq(schema.roadmaps.category, "system-design")
+        )
+      ),
+    tx
+      .select({
+        distinctRoadmaps: sql<number>`count(distinct ${schema.userRoadmapProgress.roadmapId})::int`,
+      })
       .from(schema.userRoadmapProgress)
-      .where(sql`${schema.userRoadmapProgress.userId} = ${userId} AND ${schema.userRoadmapProgress.status} = 'completed'`),
-    db
+      .where(
+        and(
+          eq(schema.userRoadmapProgress.userId, userId),
+          eq(schema.userRoadmapProgress.status, "completed")
+        )
+      ),
+    tx
       .select({ practiceCount: sql<number>`count(*)::int` })
       .from(schema.practiceRecords)
       .where(eq(schema.practiceRecords.userId, userId)),
-    db
+    tx
       .select({ reviewCount: sql<number>`count(*)::int` })
       .from(schema.flashcardReviews)
       .where(eq(schema.flashcardReviews.userId, userId)),
-    db
+    tx
       .select({ interviewCount: sql<number>`count(*)::int` })
       .from(schema.mockInterviews)
-      .where(sql`${schema.mockInterviews.userId} = ${userId} AND ${schema.mockInterviews.status} = 'completed'`),
-    db
-      .select({ completedMilestoneIds: schema.userProjectProgress.completedMilestoneIds })
+      .where(
+        and(
+          eq(schema.mockInterviews.userId, userId),
+          eq(schema.mockInterviews.status, "completed")
+        )
+      ),
+    tx
+      .select({
+        milestonesTotal: sql<number>`coalesce(sum(jsonb_array_length(${schema.userProjectProgress.completedMilestoneIds})), 0)::int`,
+      })
       .from(schema.userProjectProgress)
       .where(eq(schema.userProjectProgress.userId, userId)),
   ]);
 
   const unlockedSet = new Set(alreadyUnlocked.map((u) => u.achievementId));
-  const milestonesTotal = projRows.reduce(
-    (sum, r) => sum + (Array.isArray(r.completedMilestoneIds) ? r.completedMilestoneIds.length : 0),
-    0
-  );
-
   const metrics: Record<string, number> = {
     roadmap_topics_completed: roadmapDone,
     streak_days: levelRow.longestStreak,
@@ -285,7 +380,7 @@ export async function syncUserAchievements(userId: string): Promise<string[]> {
     if (unlockedSet.has(ach.id)) continue;
     const val = metrics[ach.ruleType] ?? 0;
     if (val >= ach.ruleTarget) {
-      const ins = await db
+      const ins = await tx
         .insert(schema.userAchievements)
         .values({ userId, achievementId: ach.id })
         .onConflictDoNothing()
@@ -293,7 +388,7 @@ export async function syncUserAchievements(userId: string): Promise<string[]> {
 
       if (ins.length > 0) {
         newlyUnlocked.push(ach.title);
-        await db
+        const xpIns = await tx
           .insert(schema.xpTransactions)
           .values({
             userId,
@@ -303,15 +398,12 @@ export async function syncUserAchievements(userId: string): Promise<string[]> {
             xpAmount: ach.xpReward,
             description: `Achievement unlocked: ${ach.title}`,
           })
-          .onConflictDoNothing();
+          .onConflictDoNothing()
+          .returning({ id: schema.xpTransactions.id });
 
-        await db
-          .update(schema.userLevels)
-          .set({
-            totalXp: sql`${schema.userLevels.totalXp} + ${ach.xpReward}`,
-            updatedAt: new Date(),
-          })
-          .where(eq(schema.userLevels.userId, userId));
+        if (xpIns.length > 0) {
+          await applyAtomicXpDelta(tx, userId, ach.xpReward, today, yesterday);
+        }
       }
     }
   }
@@ -319,49 +411,77 @@ export async function syncUserAchievements(userId: string): Promise<string[]> {
   return newlyUnlocked;
 }
 
+export async function syncUserAchievements(userId: string): Promise<string[]> {
+  const today = todayIsoUtc();
+  const yesterday = new Date(Date.now() - 86_400_000).toISOString().slice(0, 10);
+  return await db.transaction(async (tx) => {
+    return await syncUserAchievementsInTx(tx, userId, today, yesterday);
+  });
+}
+
 export async function getUserGamificationSnapshot(userId: string) {
-  const [levelRow, allAchievements, unlockedRows, recentTx, todaysChallenges, userChProgress] =
-    await Promise.all([
-      ensureUserLevelRow(userId),
-      db.select().from(schema.achievements),
-      db.select().from(schema.userAchievements).where(eq(schema.userAchievements.userId, userId)),
-      db
-        .select()
-        .from(schema.xpTransactions)
-        .where(eq(schema.xpTransactions.userId, userId))
-        .orderBy(desc(schema.xpTransactions.createdAt))
-        .limit(15),
-      ensureDailyChallengesForDate(),
-      db
-        .select()
-        .from(schema.userDailyChallenges)
-        .where(eq(schema.userDailyChallenges.userId, userId)),
-    ]);
+  return await cacheGetOrSet(
+    RedisKeys.userProgress(userId),
+    { ttlSeconds: 90, swrSeconds: 30 },
+    async () => {
+      const todaysChallenges = await ensureDailyChallengesForDate();
+      const chIds = todaysChallenges.map((c) => c.id);
 
-  const levelInfo = computeLevelFromXp(levelRow.totalXp);
-  const unlockedMap = new Map(unlockedRows.map((r) => [r.achievementId, r.unlockedAt]));
-  const chMap = new Map(userChProgress.map((c) => [c.challengeId, c]));
+      const [levelRow, allAchievements, unlockedRows, recentTx, userChProgress] =
+        await Promise.all([
+          ensureUserLevelRow(userId),
+          cacheGetOrSet(RedisKeys.catalogAchievements(), { ttlSeconds: 3600 }, async () =>
+            db.select().from(schema.achievements)
+          ),
+          db
+            .select()
+            .from(schema.userAchievements)
+            .where(eq(schema.userAchievements.userId, userId)),
+          db
+            .select()
+            .from(schema.xpTransactions)
+            .where(eq(schema.xpTransactions.userId, userId))
+            .orderBy(desc(schema.xpTransactions.createdAt))
+            .limit(15),
+          chIds.length > 0
+            ? db
+                .select()
+                .from(schema.userDailyChallenges)
+                .where(
+                  and(
+                    eq(schema.userDailyChallenges.userId, userId),
+                    inArray(schema.userDailyChallenges.challengeId, chIds)
+                  )
+                )
+            : Promise.resolve([]),
+        ]);
 
-  return {
-    level: {
-      ...levelInfo,
-      currentStreak: levelRow.currentStreak,
-      longestStreak: levelRow.longestStreak,
-      lastActiveDate: levelRow.lastActiveDate,
-    },
-    achievements: allAchievements.map((a) => ({
-      ...a,
-      unlocked: unlockedMap.has(a.id),
-      unlockedAt: unlockedMap.get(a.id) ?? null,
-    })),
-    recentXp: recentTx,
-    dailyChallenges: todaysChallenges.map((c) => {
-      const prog = chMap.get(c.id);
+      const levelInfo = computeLevelFromXp(levelRow.totalXp);
+      const unlockedMap = new Map(unlockedRows.map((r) => [r.achievementId, r.unlockedAt]));
+      const chMap = new Map(userChProgress.map((c) => [c.challengeId, c]));
+
       return {
-        ...c,
-        progressCount: prog?.progressCount ?? 0,
-        completed: Boolean(prog?.completedAt),
+        level: {
+          ...levelInfo,
+          currentStreak: levelRow.currentStreak,
+          longestStreak: levelRow.longestStreak,
+          lastActiveDate: levelRow.lastActiveDate,
+        },
+        achievements: allAchievements.map((a) => ({
+          ...a,
+          unlocked: unlockedMap.has(a.id),
+          unlockedAt: unlockedMap.get(a.id) ?? null,
+        })),
+        recentXp: recentTx,
+        dailyChallenges: todaysChallenges.map((c) => {
+          const prog = chMap.get(c.id);
+          return {
+            ...c,
+            progressCount: prog?.progressCount ?? 0,
+            completed: Boolean(prog?.completedAt),
+          };
+        }),
       };
-    }),
-  };
+    }
+  );
 }

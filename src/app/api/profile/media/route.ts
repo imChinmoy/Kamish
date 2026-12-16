@@ -5,14 +5,17 @@ import { db, schema } from "@/lib/db";
 import { requireApiContext, serverErrorResponse } from "@/lib/api/response";
 import { ensureProfileRecord } from "@/lib/auth/session";
 import { getCloudinaryConfig } from "@/lib/cloudinary";
+import { detectImageMimeFromMagicBytes } from "@/lib/security";
+import { RedisKeys, cacheDelete } from "@/lib/redis";
+import { logEvent } from "@/lib/observability/logger";
 
-const MAX_MEDIA_BYTES = 2 * 1024 * 1024;
 const ALLOWED_TYPES = new Set([
   "image/jpeg",
   "image/png",
   "image/webp",
   "image/gif",
 ]);
+const MAX_MEDIA_BYTES = 2 * 1024 * 1024;
 
 export async function GET() {
   const ctx = await requireApiContext();
@@ -21,31 +24,24 @@ export async function GET() {
   const cfg = getCloudinaryConfig();
   return NextResponse.json({
     cloudinaryReady: cfg.isConfigured,
-    missingKeys: [
-      !cfg.cloudName && "CLOUDINARY_CLOUD_NAME",
-      !cfg.apiKey && "CLOUDINARY_API_KEY",
-      !cfg.apiSecret && "CLOUDINARY_API_SECRET",
-    ].filter(Boolean),
   });
 }
 
 export async function POST(request: Request) {
-  const ctx = await requireApiContext();
+  const ctx = await requireApiContext({
+    request,
+    rateLimitScope: "media_upload",
+    maxBodyBytes: MAX_MEDIA_BYTES + 64 * 1024,
+  });
   if (!ctx.ok) return ctx.response;
 
   try {
     await ensureProfileRecord(ctx.user);
     const cfg = getCloudinaryConfig();
     if (!cfg.isConfigured) {
-      const missing = [
-        !cfg.cloudName && "CLOUDINARY_CLOUD_NAME",
-        !cfg.apiKey && "CLOUDINARY_API_KEY",
-        !cfg.apiSecret && "CLOUDINARY_API_SECRET",
-      ].filter(Boolean);
+      logEvent("warn", "media.cloudinary_unconfigured", { requestId: ctx.requestId });
       return NextResponse.json(
-        {
-          error: `Cloudinary upload requires ${missing.join(" and ")} in .env.local (API secret is already stored).`,
-        },
+        { error: "Media upload service is temporarily unavailable." },
         { status: 503 }
       );
     }
@@ -60,6 +56,12 @@ export async function POST(request: Request) {
     if (!(file instanceof File)) {
       return NextResponse.json({ error: "Image file is required." }, { status: 400 });
     }
+    if (file.size <= 0 || file.size > MAX_MEDIA_BYTES) {
+      return NextResponse.json(
+        { error: "Image must be 2 MB or smaller." },
+        { status: 400 }
+      );
+    }
     if (!ALLOWED_TYPES.has(file.type)) {
       return NextResponse.json(
         { error: "Only JPG, PNG, WebP, or GIF images are supported." },
@@ -67,16 +69,20 @@ export async function POST(request: Request) {
       );
     }
 
-    if (file.size > MAX_MEDIA_BYTES) {
+    const arrayBuffer = await file.arrayBuffer();
+    const buffer = Buffer.from(arrayBuffer);
+    const sniffedMime = detectImageMimeFromMagicBytes(buffer);
+    if (!sniffedMime || !ALLOWED_TYPES.has(sniffedMime)) {
       return NextResponse.json(
-        { error: "Image must be 2 MB or smaller." },
+        { error: "File contents do not match a valid JPG, PNG, WebP, or GIF image." },
         { status: 400 }
       );
     }
 
     const timestamp = Math.floor(Date.now() / 1000);
     const folder = kind === "avatar" ? "kamish/avatars" : "kamish/banners";
-    const publicId = `${kind}-${ctx.user.id}-${timestamp}`;
+    // Deterministic per-user slot overwrites previous upload to prevent orphaned cloud storage accumulation
+    const publicId = `${kind}-${ctx.user.id}`;
 
     const signaturePayload = `folder=${folder}&overwrite=true&public_id=${publicId}&timestamp=${timestamp}${cfg.apiSecret}`;
     const signature = crypto
@@ -85,7 +91,7 @@ export async function POST(request: Request) {
       .digest("hex");
 
     const uploadBody = new FormData();
-    uploadBody.append("file", file);
+    uploadBody.append("file", new Blob([buffer], { type: sniffedMime }), `${publicId}.bin`);
     uploadBody.append("api_key", cfg.apiKey);
     uploadBody.append("timestamp", String(timestamp));
     uploadBody.append("folder", folder);
@@ -108,7 +114,11 @@ export async function POST(request: Request) {
     };
 
     if (!cloudRes.ok || !cloudJson.secure_url) {
-      throw new Error(cloudJson.error?.message || "Cloudinary upload failed.");
+      logEvent("error", "media.cloudinary_upload_failed", {
+        requestId: ctx.requestId,
+        status: cloudRes.status,
+      });
+      throw new Error("Image upload provider rejected the file.");
     }
 
     await db
@@ -120,17 +130,19 @@ export async function POST(request: Request) {
       )
       .where(eq(schema.profiles.id, ctx.user.id));
 
+    await cacheDelete(RedisKeys.userProfile(ctx.user.id), RedisKeys.userHome(ctx.user.id));
+
     return NextResponse.json({
       kind,
       url: cloudJson.secure_url,
     });
   } catch (err) {
-    return serverErrorResponse(err, "Failed to upload media.");
+    return serverErrorResponse(err, "Failed to upload media.", ctx.requestId);
   }
 }
 
 export async function DELETE(request: Request) {
-  const ctx = await requireApiContext();
+  const ctx = await requireApiContext({ request, rateLimitScope: "media_upload" });
   if (!ctx.ok) return ctx.response;
 
   try {
@@ -149,8 +161,10 @@ export async function DELETE(request: Request) {
       )
       .where(eq(schema.profiles.id, ctx.user.id));
 
+    await cacheDelete(RedisKeys.userProfile(ctx.user.id), RedisKeys.userHome(ctx.user.id));
+
     return NextResponse.json({ kind, removed: true });
   } catch (err) {
-    return serverErrorResponse(err, "Failed to remove profile media.");
+    return serverErrorResponse(err, "Failed to remove profile media.", ctx.requestId);
   }
 }

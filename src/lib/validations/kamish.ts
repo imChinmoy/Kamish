@@ -1,8 +1,29 @@
 import { z } from "zod";
+import { sanitizeHttpUrl } from "@/lib/security";
 
 export const HexColorSchema = z
   .string()
   .regex(/^#[0-9a-fA-F]{6}$/, "Enter a valid 6-digit hex color.");
+
+export const InternalHrefSchema = z
+  .string()
+  .trim()
+  .min(1)
+  .max(240)
+  .refine(
+    (v) => v.startsWith("/") && !v.startsWith("//") && !v.startsWith("/\\"),
+    "Only safe internal application paths are allowed."
+  );
+
+export const SafeHttpUrlSchema = z
+  .string()
+  .trim()
+  .max(300)
+  .refine((v) => v === "" || sanitizeHttpUrl(v) !== null, "Enter a valid http(s) URL.");
+
+export const SearchQuerySchema = z.object({
+  q: z.string().trim().max(80, "Search query is too long.").default(""),
+});
 
 export const ThemeTokensPatchSchema = z
   .object({
@@ -59,7 +80,7 @@ export const SavedItemToggleSchema = z.object({
   itemType: z.enum(["roadmap", "topic", "resource", "project", "study_sheet"]),
   itemSlug: z.string().trim().min(1).max(160),
   title: z.string().trim().min(1).max(200),
-  href: z.string().trim().min(1).max(240),
+  href: InternalHrefSchema,
 });
 
 export const FlashcardReviewSchema = z.object({
@@ -78,7 +99,7 @@ export const ProjectProgressPatchSchema = z.object({
   projectId: z.number().int().positive(),
   status: z.enum(["not_started", "in_progress", "completed"]).optional(),
   toggleMilestoneId: z.number().int().positive().optional(),
-  repoUrl: z.string().trim().max(300).optional(),
+  repoUrl: SafeHttpUrlSchema.optional(),
   notes: z.string().max(4000).optional(),
 });
 

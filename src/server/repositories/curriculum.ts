@@ -1,6 +1,7 @@
 import { asc, eq, sql } from "drizzle-orm";
 import { db, schema } from "@/lib/db";
 import { seedCurriculum } from "@/lib/db/seed";
+import { RedisKeys, cacheGetOrSet } from "@/lib/redis";
 import type { KnowledgeLevel } from "@/types/planly";
 
 export async function ensureCurriculumSeeded() {
@@ -14,54 +15,52 @@ export async function ensureCurriculumSeeded() {
 }
 
 export async function getAllSubjectsWithTopics() {
-  await ensureCurriculumSeeded();
+  return await cacheGetOrSet(
+    RedisKeys.catalogSubjects(),
+    { ttlSeconds: 3600, swrSeconds: 300 },
+    async () => {
+      await ensureCurriculumSeeded();
 
-  const subjectsList = await db
-    .select()
-    .from(schema.subjects)
-    .orderBy(asc(schema.subjects.displayOrder));
+      const [subjectsList, topicsList] = await Promise.all([
+        db.select().from(schema.subjects).orderBy(asc(schema.subjects.displayOrder)),
+        db
+          .select()
+          .from(schema.topics)
+          .orderBy(asc(schema.topics.priorityRank), asc(schema.topics.id)),
+      ]);
 
-  const topicsList = await db
-    .select()
-    .from(schema.topics)
-    .orderBy(asc(schema.topics.priorityRank), asc(schema.topics.id));
+      const topicsBySubject = new Map<number, typeof topicsList>();
+      for (const t of topicsList) {
+        const arr = topicsBySubject.get(t.subjectId) ?? [];
+        arr.push(t);
+        topicsBySubject.set(t.subjectId, arr);
+      }
 
-  const topicsBySubject = new Map<number, typeof topicsList>();
-  for (const t of topicsList) {
-    const arr = topicsBySubject.get(t.subjectId) ?? [];
-    arr.push(t);
-    topicsBySubject.set(t.subjectId, arr);
-  }
-
-  return subjectsList.map((s) => ({
-    ...s,
-    topics: topicsBySubject.get(s.id) ?? [],
-  }));
+      return subjectsList.map((s) => ({
+        ...s,
+        topics: topicsBySubject.get(s.id) ?? [],
+      }));
+    }
+  );
 }
 
 export async function detectLevelsFromUserActivity(
   userId: string
 ): Promise<Record<number, { level: KnowledgeLevel; solvedCount: number; detected: boolean }>> {
-  const records = await db
+  const grouped = await db
     .select({
       subjectId: schema.practiceRecords.subjectId,
-      isCorrect: schema.practiceRecords.isCorrect,
+      total: sql<number>`count(*)::int`,
+      correct: sql<number>`sum(case when ${schema.practiceRecords.isCorrect} then 1 else 0 end)::int`,
     })
     .from(schema.practiceRecords)
-    .where(eq(schema.practiceRecords.userId, userId));
-
-  const stats = new Map<number, { total: number; correct: number }>();
-  for (const r of records) {
-    const cur = stats.get(r.subjectId) ?? { total: 0, correct: 0 };
-    cur.total += 1;
-    if (r.isCorrect) cur.correct += 1;
-    stats.set(r.subjectId, cur);
-  }
+    .where(eq(schema.practiceRecords.userId, userId))
+    .groupBy(schema.practiceRecords.subjectId);
 
   const out: Record<number, { level: KnowledgeLevel; solvedCount: number; detected: boolean }> =
     {};
 
-  for (const [subjectId, s] of stats.entries()) {
+  for (const s of grouped) {
     if (s.total < 2) continue;
     const accuracy = s.correct / s.total;
     let level: KnowledgeLevel = "basic";
@@ -74,7 +73,7 @@ export async function detectLevelsFromUserActivity(
     } else {
       level = "new_to_this";
     }
-    out[subjectId] = { level, solvedCount: s.correct, detected: true };
+    out[s.subjectId] = { level, solvedCount: s.correct, detected: true };
   }
 
   return out;

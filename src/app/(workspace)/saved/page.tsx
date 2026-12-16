@@ -5,6 +5,7 @@ import { ArrowRight, Bookmark } from "lucide-react";
 import { ensureProfileRecord, getAuthenticatedUser } from "@/lib/auth/session";
 import { db, schema } from "@/lib/db";
 import { EmptyStateScene } from "@/components/rive/scenes/EmptyStateScene";
+import { sanitizeInternalHref } from "@/lib/security";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 
@@ -47,7 +48,7 @@ export default async function SavedPage() {
           {items.map((item) => (
             <Link
               key={item.id}
-              href={item.href}
+              href={sanitizeInternalHref(item.href, "/explore")}
               className="flex items-center justify-between gap-3 rounded-lg border border-border bg-surface p-4 transition-colors hover:border-primary/40"
             >
               <div className="min-w-0">

@@ -9,6 +9,7 @@ import { zodResolver } from "@hookform/resolvers/zod";
 import { Loader2 } from "lucide-react";
 import { KamishLogoRive } from "@/components/rive/scenes/KamishLogoRive";
 import { createSupabaseBrowserClient } from "@/lib/auth/supabase-browser";
+import { sanitizeRedirectPath } from "@/lib/security";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
@@ -26,7 +27,7 @@ type SignupValues = z.infer<typeof SignupSchema>;
 function SignupForm() {
   const router = useRouter();
   const searchParams = useSearchParams();
-  const nextPath = searchParams.get("next") || "/planly/draft";
+  const nextPath = sanitizeRedirectPath(searchParams.get("next"), "/planly/draft");
   const [submitting, setSubmitting] = React.useState(false);
 
   const form = useForm<SignupValues>({
@@ -53,7 +54,7 @@ function SignupForm() {
       }
       if (data.session) {
         toast.success("Account created");
-        router.push(nextPath.startsWith("/") ? nextPath : "/planly/draft");
+        router.push(sanitizeRedirectPath(nextPath, "/planly/draft"));
         router.refresh();
       } else {
         toast.success("Check your email to confirm your account.");

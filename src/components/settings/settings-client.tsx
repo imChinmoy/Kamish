@@ -2,6 +2,7 @@
 
 import * as React from "react";
 import Link from "next/link";
+import Image from "next/image";
 import { useRouter } from "next/navigation";
 import { useKamishTheme } from "@/components/theme/kamish-theme-provider";
 import { TapPillGlide } from "@/components/interactions";
@@ -218,11 +219,12 @@ const MAX_MEDIA_BYTES = 2 * 1024 * 1024;
         <Card className="overflow-hidden">
           <div className="relative h-36 w-full bg-gradient-to-r from-surface-elevated via-surface to-surface-elevated border-b border-border/70">
             {bannerUrl ? (
-              // eslint-disable-next-line @next/next/no-img-element
-              <img
+              <Image
                 src={bannerUrl}
                 alt="Profile cover banner"
-                className="h-full w-full object-cover"
+                fill
+                sizes="(max-width: 768px) 100vw, 768px"
+                className="object-cover"
               />
             ) : (
               <div className="flex h-full items-center justify-center gap-2 text-xs text-muted-foreground">
@@ -272,10 +274,11 @@ const MAX_MEDIA_BYTES = 2 * 1024 * 1024;
               <div className="flex items-center gap-4">
                 <div className="relative -mt-12 h-20 w-20 shrink-0 overflow-hidden rounded-[var(--radius-md)] border-2 border-card bg-surface-elevated kamish-clay flex items-center justify-center">
                   {avatarUrl ? (
-                    // eslint-disable-next-line @next/next/no-img-element
-                    <img
+                    <Image
                       src={avatarUrl}
                       alt={fullName || "Profile avatar"}
+                      width={80}
+                      height={80}
                       className="h-full w-full object-cover"
                     />
                   ) : (

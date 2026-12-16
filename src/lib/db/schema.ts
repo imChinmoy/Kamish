@@ -166,6 +166,7 @@ export const preparationGoals = pgTable(
   (table) => [
     index("preparation_goals_user_id_idx").on(table.userId),
     index("preparation_goals_user_status_idx").on(table.userId, table.status),
+    index("preparation_goals_user_status_updated_idx").on(table.userId, table.status, table.updatedAt),
   ]
 );
 
@@ -278,6 +279,8 @@ export const studyPlans = pgTable(
     uniqueIndex("study_plans_user_slug_uidx").on(table.userId, table.slug),
     index("study_plans_user_id_idx").on(table.userId),
     index("study_plans_user_status_idx").on(table.userId, table.status),
+    index("study_plans_user_status_activity_idx").on(table.userId, table.status, table.lastActivityAt),
+    index("study_plans_user_updated_idx").on(table.userId, table.updatedAt),
     index("study_plans_goal_id_idx").on(table.goalId),
   ]
 );
@@ -341,6 +344,8 @@ export const studyDays = pgTable(
   (table) => [
     uniqueIndex("study_days_plan_day_no_uidx").on(table.planId, table.planDayNo),
     index("study_days_plan_id_idx").on(table.planId),
+    index("study_days_plan_date_idx").on(table.planId, table.calendarDate),
+    index("study_days_plan_user_day_idx").on(table.planId, table.userId, table.planDayNo),
     index("study_days_sprint_id_idx").on(table.sprintId),
     index("study_days_user_id_idx").on(table.userId),
     index("study_days_user_date_idx").on(table.userId, table.calendarDate),
@@ -390,7 +395,9 @@ export const studyTasks = pgTable(
   },
   (table) => [
     index("study_tasks_plan_id_idx").on(table.planId),
+    index("study_tasks_plan_user_rank_idx").on(table.planId, table.userId, table.rank, table.id),
     index("study_tasks_sprint_id_idx").on(table.sprintId),
+    index("study_tasks_user_sprint_status_idx").on(table.userId, table.sprintId, table.status),
     index("study_tasks_day_rank_idx").on(table.dayId, table.rank),
     index("study_tasks_user_status_idx").on(table.userId, table.status),
     index("study_tasks_subject_id_idx").on(table.subjectId),
@@ -424,6 +431,7 @@ export const studySessions = pgTable(
   },
   (table) => [
     index("study_sessions_user_id_idx").on(table.userId),
+    index("study_sessions_user_state_idx").on(table.userId, table.timerState),
     index("study_sessions_plan_id_idx").on(table.planId),
     index("study_sessions_task_id_idx").on(table.taskId),
     index("study_sessions_subject_id_idx").on(table.subjectId),
@@ -497,6 +505,7 @@ export const sprintNotes = pgTable(
   (table) => [
     index("sprint_notes_user_id_idx").on(table.userId),
     index("sprint_notes_plan_id_idx").on(table.planId),
+    index("sprint_notes_plan_user_updated_idx").on(table.planId, table.userId, table.updatedAt),
     index("sprint_notes_sprint_id_idx").on(table.sprintId),
     index("sprint_notes_task_id_idx").on(table.taskId),
   ]
@@ -524,7 +533,9 @@ export const milestones = pgTable(
   },
   (table) => [
     index("milestones_user_id_idx").on(table.userId),
+    index("milestones_user_target_idx").on(table.userId, table.targetDate),
     index("milestones_plan_id_idx").on(table.planId),
+    index("milestones_plan_target_idx").on(table.planId, table.targetDate),
     index("milestones_sprint_id_idx").on(table.sprintId),
   ]
 );

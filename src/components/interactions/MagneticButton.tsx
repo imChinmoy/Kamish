@@ -10,7 +10,7 @@ interface MagneticButtonProps extends React.ButtonHTMLAttributes<HTMLButtonEleme
   size?: "sm" | "md" | "lg";
 }
 
-/** Subtle pointer-proximity attraction for high-priority CTAs without layout shift. */
+/** Subtle pointer-proximity attraction using rAF DOM transforms without React rerenders. */
 export function MagneticButton({
   children,
   strength = 0.22,
@@ -21,13 +21,18 @@ export function MagneticButton({
   ...props
 }: MagneticButtonProps) {
   const { reducedMotion } = useKamishTheme();
-  const [offset, setOffset] = React.useState({ x: 0, y: 0 });
+  const [isCoarsePointer, setIsCoarsePointer] = React.useState(false);
   const btnRef = React.useRef<HTMLButtonElement>(null);
+  const rafRef = React.useRef<number | null>(null);
 
-  const isCoarsePointer =
-    typeof window !== "undefined" &&
-    window.matchMedia &&
-    window.matchMedia("(pointer: coarse)").matches;
+  React.useEffect(() => {
+    if (typeof window !== "undefined" && window.matchMedia) {
+      setIsCoarsePointer(window.matchMedia("(pointer: coarse)").matches);
+    }
+    return () => {
+      if (rafRef.current !== null) cancelAnimationFrame(rafRef.current);
+    };
+  }, []);
 
   const active = !reducedMotion && !disabled && !isCoarsePointer;
 
@@ -37,13 +42,28 @@ export function MagneticButton({
       disabled={disabled}
       onMouseMove={(e) => {
         if (!active || !btnRef.current) return;
-        const rect = btnRef.current.getBoundingClientRect();
-        const relX = e.clientX - (rect.left + rect.width / 2);
-        const relY = e.clientY - (rect.top + rect.height / 2);
-        const clamp = (v: number) => Math.max(-7, Math.min(7, v));
-        setOffset({ x: clamp(relX * strength), y: clamp(relY * strength) });
+        const clientX = e.clientX;
+        const clientY = e.clientY;
+        if (rafRef.current !== null) cancelAnimationFrame(rafRef.current);
+        rafRef.current = requestAnimationFrame(() => {
+          const btn = btnRef.current;
+          if (!btn) return;
+          const rect = btn.getBoundingClientRect();
+          const relX = clientX - (rect.left + rect.width / 2);
+          const relY = clientY - (rect.top + rect.height / 2);
+          const clamp = (v: number) => Math.max(-7, Math.min(7, v));
+          btn.style.transition = "transform 80ms linear, opacity 150ms";
+          btn.style.transform = `translate3d(${clamp(relX * strength)}px, ${clamp(relY * strength)}px, 0)`;
+        });
       }}
-      onMouseLeave={() => setOffset({ x: 0, y: 0 })}
+      onMouseLeave={() => {
+        if (rafRef.current !== null) cancelAnimationFrame(rafRef.current);
+        if (btnRef.current) {
+          btnRef.current.style.transition =
+            "transform 280ms cubic-bezier(0.22, 1, 0.36, 1), opacity 150ms";
+          btnRef.current.style.transform = "translate3d(0px, 0px, 0)";
+        }
+      }}
       className={cn(
         "relative inline-flex items-center justify-center gap-2 rounded-md font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--focus-ring)] disabled:pointer-events-none disabled:opacity-50",
         variant === "primary" &&
@@ -57,13 +77,6 @@ export function MagneticButton({
         size === "lg" && "h-11 px-5 text-sm",
         className
       )}
-      style={{
-        transform: `translate3d(${offset.x}px, ${offset.y}px, 0)`,
-        transition:
-          offset.x === 0 && offset.y === 0
-            ? "transform 280ms cubic-bezier(0.22, 1, 0.36, 1), opacity 150ms"
-            : "transform 80ms linear, opacity 150ms",
-      }}
       {...props}
     >
       {children}

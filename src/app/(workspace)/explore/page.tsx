@@ -2,6 +2,7 @@ import Link from "next/link";
 import { ArrowRight, BookOpen, Briefcase, Code2, FolderGit2, Map, Network } from "lucide-react";
 import { db, hasConfiguredDatabaseUrl, schema } from "@/lib/db";
 import { asc } from "drizzle-orm";
+import { RedisKeys, cacheGetOrSet } from "@/lib/redis";
 import { Badge } from "@/components/ui/badge";
 import {
   LEARNING_RESOURCES_CATALOG,
@@ -40,16 +41,56 @@ export default async function ExplorePage() {
 
   if (hasConfiguredDatabaseUrl()) {
     try {
-      const [rm, res, pr, pl] = await Promise.all([
-        db.select().from(schema.roadmaps).orderBy(asc(schema.roadmaps.displayOrder)).limit(6),
-        db.select().from(schema.learningResources).limit(4),
-        db.select().from(schema.projects).limit(4),
-        db.select().from(schema.placementTracks).limit(4),
-      ]);
-      if (rm.length > 0) roadmaps = rm;
-      if (res.length > 0) resources = res;
-      if (pr.length > 0) projects = pr.map((p) => ({ ...p, isFeatured: p.isFeatured, milestones: [] }));
-      if (pl.length > 0) placements = pl;
+      const cachedExplore = await cacheGetOrSet(
+        RedisKeys.catalogExplore(),
+        { ttlSeconds: 1800, swrSeconds: 300 },
+        async () => {
+          const [rm, res, pr, pl] = await Promise.all([
+            db
+              .select({
+                slug: schema.roadmaps.slug,
+                title: schema.roadmaps.title,
+                subtitle: schema.roadmaps.subtitle,
+                category: schema.roadmaps.category,
+                estHours: schema.roadmaps.estHours,
+              })
+              .from(schema.roadmaps)
+              .orderBy(asc(schema.roadmaps.displayOrder))
+              .limit(6),
+            db
+              .select({
+                slug: schema.learningResources.slug,
+                title: schema.learningResources.title,
+                summary: schema.learningResources.summary,
+                resourceType: schema.learningResources.resourceType,
+              })
+              .from(schema.learningResources)
+              .limit(4),
+            db
+              .select({
+                slug: schema.projects.slug,
+                title: schema.projects.title,
+                tagline: schema.projects.tagline,
+                estHours: schema.projects.estHours,
+              })
+              .from(schema.projects)
+              .limit(4),
+            db
+              .select({
+                slug: schema.placementTracks.slug,
+                title: schema.placementTracks.title,
+                trackKind: schema.placementTracks.trackKind,
+              })
+              .from(schema.placementTracks)
+              .limit(4),
+          ]);
+          return { rm, res, pr, pl };
+        }
+      );
+      if (cachedExplore.rm.length > 0) roadmaps = cachedExplore.rm;
+      if (cachedExplore.res.length > 0) resources = cachedExplore.res;
+      if (cachedExplore.pr.length > 0) projects = cachedExplore.pr;
+      if (cachedExplore.pl.length > 0) placements = cachedExplore.pl;
     } catch {
       // keep fallback
     }

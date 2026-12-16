@@ -2,6 +2,8 @@
 
 import * as React from "react";
 import Link from "next/link";
+import Image from "next/image";
+import { useRouter } from "next/navigation";
 import {
   AlertTriangle,
   ArrowRight,
@@ -98,6 +100,7 @@ export interface KamishHomeProps {
 }
 
 export function KamishHomeClient(props: KamishHomeProps) {
+  const router = useRouter();
   const [greetingPrefix, setGreetingPrefix] = React.useState("Welcome");
 
   React.useEffect(() => {
@@ -121,11 +124,13 @@ export function KamishHomeClient(props: KamishHomeProps) {
       <section className="kamish-clay relative overflow-hidden border border-border/85 bg-surface p-6 sm:p-7">
         {props.bannerUrl ? (
           <>
-            {/* eslint-disable-next-line @next/next/no-img-element */}
-            <img
+            <Image
               src={props.bannerUrl}
               alt="Profile cover banner"
-              className="pointer-events-none absolute inset-0 h-full w-full object-cover opacity-25"
+              fill
+              priority
+              sizes="(max-width: 1024px) 100vw, 1280px"
+              className="pointer-events-none object-cover opacity-25"
             />
             <div
               aria-hidden
@@ -143,10 +148,11 @@ export function KamishHomeClient(props: KamishHomeProps) {
                 levelNumber={props.gamification.level.levelNumber}
               />
               {props.avatarUrl ? (
-                // eslint-disable-next-line @next/next/no-img-element
-                <img
+                <Image
                   src={props.avatarUrl}
                   alt={props.greetingName}
+                  width={32}
+                  height={32}
                   className="absolute -bottom-1 -right-1 h-8 w-8 rounded-full border-2 border-surface object-cover shadow-md"
                 />
               ) : null}
@@ -184,7 +190,7 @@ export function KamishHomeClient(props: KamishHomeProps) {
           <div className="flex flex-wrap items-center gap-2.5 shrink-0">
             {props.activeRoadmap ? (
               <MagneticButton
-                onClick={() => (window.location.href = `/roadmaps/${props.activeRoadmap!.slug}`)}
+                onClick={() => router.push(`/roadmaps/${props.activeRoadmap!.slug}`)}
               >
                 <Compass className="h-4 w-4" />
                 Continue {props.activeRoadmap.title}

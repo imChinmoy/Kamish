@@ -5,9 +5,14 @@ import { requireApiContext, serverErrorResponse, validationErrorResponse } from 
 import { ensureProfileRecord } from "@/lib/auth/session";
 import { ProjectProgressPatchSchema } from "@/lib/validations/kamish";
 import { awardXpAndSync } from "@/server/services/gamification";
+import { invalidateUserOverviewCaches } from "@/lib/redis";
 
 export async function PATCH(request: Request) {
-  const ctx = await requireApiContext();
+  const ctx = await requireApiContext({
+    request,
+    rateLimitScope: "write_mutation",
+    maxBodyBytes: 32_768,
+  });
   if (!ctx.ok) return ctx.response;
 
   try {
@@ -94,8 +99,9 @@ export async function PATCH(request: Request) {
       saved = ins;
     }
 
+    await invalidateUserOverviewCaches(ctx.user.id, true);
     return NextResponse.json({ progress: saved, xpResult: awardedXpResult });
   } catch (err) {
-    return serverErrorResponse(err, "Failed to update project progress.");
+    return serverErrorResponse(err, "Failed to update project progress.", ctx.requestId);
   }
 }

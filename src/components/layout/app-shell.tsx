@@ -2,6 +2,7 @@
 
 import * as React from "react";
 import Link from "next/link";
+import Image from "next/image";
 import { usePathname, useRouter } from "next/navigation";
 import {
   Award,
@@ -295,10 +296,11 @@ export function AppShell({
             <div className="flex items-center justify-between gap-2">
               <div className="flex min-w-0 items-center gap-2.5">
                 {user.avatarUrl ? (
-                  // eslint-disable-next-line @next/next/no-img-element
-                  <img
+                  <Image
                     src={user.avatarUrl}
                     alt={user.fullName}
+                    width={28}
+                    height={28}
                     className="h-7 w-7 shrink-0 rounded-full border border-border object-cover"
                   />
                 ) : (
@@ -437,10 +439,11 @@ export function AppShell({
                     className="hidden h-8 gap-2 px-2 text-xs sm:inline-flex"
                   >
                     {user.avatarUrl ? (
-                      // eslint-disable-next-line @next/next/no-img-element
-                      <img
+                      <Image
                         src={user.avatarUrl}
                         alt={user.fullName}
+                        width={20}
+                        height={20}
                         className="h-5 w-5 rounded-full object-cover"
                       />
                     ) : (

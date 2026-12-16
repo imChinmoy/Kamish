@@ -9,6 +9,7 @@ import { zodResolver } from "@hookform/resolvers/zod";
 import { Loader2 } from "lucide-react";
 import { KamishLogoRive } from "@/components/rive/scenes/KamishLogoRive";
 import { createSupabaseBrowserClient } from "@/lib/auth/supabase-browser";
+import { sanitizeRedirectPath } from "@/lib/security";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
@@ -25,7 +26,7 @@ type LoginValues = z.infer<typeof LoginSchema>;
 function LoginForm() {
   const router = useRouter();
   const searchParams = useSearchParams();
-  const nextPath = searchParams.get("next") || "/dashboard";
+  const nextPath = sanitizeRedirectPath(searchParams.get("next"), "/home");
   const [submitting, setSubmitting] = React.useState(false);
 
   const form = useForm<LoginValues>({
@@ -46,7 +47,7 @@ function LoginForm() {
         return;
       }
       toast.success("Welcome back");
-      router.push(nextPath.startsWith("/") ? nextPath : "/dashboard");
+      router.push(sanitizeRedirectPath(nextPath, "/home"));
       router.refresh();
     } catch {
       toast.error("Unable to sign in right now. Please try again.");

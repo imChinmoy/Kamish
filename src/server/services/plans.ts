@@ -1,7 +1,9 @@
-import { and, asc, desc, eq, inArray } from "drizzle-orm";
+import { and, asc, desc, eq, inArray, sql } from "drizzle-orm";
 import { db, schema } from "@/lib/db";
 import { addDaysIso, diffDaysIso } from "@/engine/workload";
 import { detectMissedWork } from "@/engine/recovery";
+import { getAllSubjectsWithTopics } from "@/server/repositories/curriculum";
+import { invalidateUserOverviewCaches } from "@/lib/redis";
 import type {
   CreatePersonalTaskSchema,
   SprintNoteUpsertSchema,
@@ -18,41 +20,57 @@ export async function listUserPlans(userId: string) {
     .where(eq(schema.studyPlans.userId, userId))
     .orderBy(desc(schema.studyPlans.updatedAt));
 
-  const tasks = plans.length
-    ? await db
-        .select({
-          planId: schema.studyTasks.planId,
-          status: schema.studyTasks.status,
-          estMinutes: schema.studyTasks.estMinutes,
-          actualMinutes: schema.studyTasks.actualMinutes,
-        })
-        .from(schema.studyTasks)
-        .where(eq(schema.studyTasks.userId, userId))
-    : [];
+  if (plans.length === 0) return [];
 
-  const sprints = plans.length
-    ? await db
-        .select({
-          planId: schema.weeklySprints.planId,
-          status: schema.weeklySprints.status,
-          sprintNo: schema.weeklySprints.sprintNo,
-        })
-        .from(schema.weeklySprints)
-        .where(eq(schema.weeklySprints.userId, userId))
-    : [];
+  const [taskAggs, sprintAggs, activeSprints] = await Promise.all([
+    db
+      .select({
+        planId: schema.studyTasks.planId,
+        totalTasks: sql<number>`count(*)::int`,
+        completedTasks: sql<number>`sum(case when ${schema.studyTasks.status} = 'completed' then 1 else 0 end)::int`,
+      })
+      .from(schema.studyTasks)
+      .where(eq(schema.studyTasks.userId, userId))
+      .groupBy(schema.studyTasks.planId),
+    db
+      .select({
+        planId: schema.weeklySprints.planId,
+        totalSprints: sql<number>`count(*)::int`,
+        completedSprints: sql<number>`sum(case when ${schema.weeklySprints.status} in ('completed', 'completed_with_backlog') then 1 else 0 end)::int`,
+        minSprintNo: sql<number>`min(${schema.weeklySprints.sprintNo})::int`,
+      })
+      .from(schema.weeklySprints)
+      .where(eq(schema.weeklySprints.userId, userId))
+      .groupBy(schema.weeklySprints.planId),
+    db
+      .select({
+        planId: schema.weeklySprints.planId,
+        sprintNo: schema.weeklySprints.sprintNo,
+      })
+      .from(schema.weeklySprints)
+      .where(
+        and(
+          eq(schema.weeklySprints.userId, userId),
+          inArray(schema.weeklySprints.status, ["active", "catch_up"])
+        )
+      )
+      .orderBy(asc(schema.weeklySprints.sprintNo)),
+  ]);
+
+  const taskMap = new Map(taskAggs.map((t) => [t.planId, t]));
+  const sprintMap = new Map(sprintAggs.map((s) => [s.planId, s]));
+  const activeSprintMap = new Map<number, number>();
+  for (const s of activeSprints) {
+    if (!activeSprintMap.has(s.planId)) {
+      activeSprintMap.set(s.planId, s.sprintNo);
+    }
+  }
 
   return plans.map((plan) => {
-    const planTasks = tasks.filter((t) => t.planId === plan.id);
-    const totalTasks = planTasks.length;
-    const completedTasks = planTasks.filter((t) => t.status === "completed").length;
-    const planSprints = sprints.filter((s) => s.planId === plan.id);
-    const completedSprints = planSprints.filter(
-      (s) => s.status === "completed" || s.status === "completed_with_backlog"
-    ).length;
-    const activeSprint =
-      planSprints.find((s) => s.status === "active" || s.status === "catch_up") ??
-      planSprints[0];
-
+    const t = taskMap.get(plan.id);
+    const s = sprintMap.get(plan.id);
+    const totalTasks = t?.totalTasks ?? 0;
+    const completedTasks = t?.completedTasks ?? 0;
     const percentCompleted =
       totalTasks > 0 ? Math.round((completedTasks / totalTasks) * 100) : 0;
 
@@ -61,9 +79,9 @@ export async function listUserPlans(userId: string) {
       stats: {
         totalTasks,
         completedTasks,
-        totalSprints: planSprints.length,
-        completedSprints,
-        currentSprintNo: activeSprint?.sprintNo ?? 1,
+        totalSprints: s?.totalSprints ?? 0,
+        completedSprints: s?.completedSprints ?? 0,
+        currentSprintNo: activeSprintMap.get(plan.id) ?? s?.minSprintNo ?? 1,
         percentCompleted,
       },
     };
@@ -80,11 +98,12 @@ export async function getPlanWorkspaceData(userId: string, slug: string) {
   if (!plan) return null;
 
   const profile = await db.query.profiles.findFirst({
+    columns: { timezone: true },
     where: eq(schema.profiles.id, userId),
   });
   const todayIso = getTodayIsoLocal(profile?.timezone ?? "UTC");
 
-  const [sprints, days, tasks, subjectsList, notes, milestones] = await Promise.all([
+  const [sprints, days, tasks, subjectsCatalog, notes, milestones] = await Promise.all([
     db
       .select()
       .from(schema.weeklySprints)
@@ -115,7 +134,7 @@ export async function getPlanWorkspaceData(userId: string, slug: string) {
         )
       )
       .orderBy(asc(schema.studyTasks.rank), asc(schema.studyTasks.id)),
-    db.select().from(schema.subjects),
+    getAllSubjectsWithTopics(),
     db
       .select()
       .from(schema.sprintNotes)
@@ -138,6 +157,11 @@ export async function getPlanWorkspaceData(userId: string, slug: string) {
       .orderBy(asc(schema.milestones.targetDate)),
   ]);
 
+  const subjectsList = subjectsCatalog.map((s) => {
+    const { topics: _topics, ...rest } = s;
+    void _topics;
+    return rest;
+  });
   const subjectById = new Map(subjectsList.map((s) => [s.id, s]));
 
   const catchUp = detectMissedWork(
@@ -199,7 +223,13 @@ export async function recalculatePlanRollups(
       .from(schema.studyDays)
       .where(and(eq(schema.studyDays.planId, planId), eq(schema.studyDays.userId, userId))),
     tx
-      .select()
+      .select({
+        dayId: schema.studyTasks.dayId,
+        sprintId: schema.studyTasks.sprintId,
+        status: schema.studyTasks.status,
+        estMinutes: schema.studyTasks.estMinutes,
+        actualMinutes: schema.studyTasks.actualMinutes,
+      })
       .from(schema.studyTasks)
       .where(and(eq(schema.studyTasks.planId, planId), eq(schema.studyTasks.userId, userId))),
     tx
@@ -210,9 +240,31 @@ export async function recalculatePlanRollups(
       ),
   ]);
 
+  const tasksByDay = new Map<number, typeof allTasks>();
+  const tasksBySprint = new Map<number, typeof allTasks>();
+  let planActual = 0;
+  let planEst = 0;
+  let allClosed = allTasks.length > 0;
+
+  for (const t of allTasks) {
+    planActual += t.actualMinutes;
+    planEst += t.estMinutes;
+    if (t.status !== "completed" && t.status !== "skipped") {
+      allClosed = false;
+    }
+    if (t.status !== "backlog") {
+      const dArr = tasksByDay.get(t.dayId) ?? [];
+      dArr.push(t);
+      tasksByDay.set(t.dayId, dArr);
+    }
+    const sArr = tasksBySprint.get(t.sprintId) ?? [];
+    sArr.push(t);
+    tasksBySprint.set(t.sprintId, sArr);
+  }
+
   for (const day of allDays) {
     if (day.isDayOff) continue;
-    const dTasks = allTasks.filter((t) => t.dayId === day.id && t.status !== "backlog");
+    const dTasks = tasksByDay.get(day.id) ?? [];
     const estMinutes = dTasks.reduce((s, t) => s + t.estMinutes, 0);
     const actualMinutes = dTasks.reduce((s, t) => s + t.actualMinutes, 0);
     const completed = dTasks.filter(
@@ -227,27 +279,30 @@ export async function recalculatePlanRollups(
       status = completed > 0 ? "partially_completed" : "in_progress";
     }
 
-    await tx
-      .update(schema.studyDays)
-      .set({ estMinutes, actualMinutes, status })
-      .where(eq(schema.studyDays.id, day.id));
+    // Only write rows whose aggregates actually changed (prevents N sequential unnecessary writes)
+    if (
+      day.estMinutes !== estMinutes ||
+      day.actualMinutes !== actualMinutes ||
+      day.status !== status
+    ) {
+      await tx
+        .update(schema.studyDays)
+        .set({ estMinutes, actualMinutes, status })
+        .where(and(eq(schema.studyDays.id, day.id), eq(schema.studyDays.userId, userId)));
+    }
   }
 
   for (const sp of allSprints) {
-    const spTasks = allTasks.filter((t) => t.sprintId === sp.id);
+    const spTasks = tasksBySprint.get(sp.id) ?? [];
     const totalEst = spTasks.reduce((s, t) => s + t.estMinutes, 0);
     const totalActual = spTasks.reduce((s, t) => s + t.actualMinutes, 0);
-    await tx
-      .update(schema.weeklySprints)
-      .set({ totalEstMinutes: totalEst, totalActualMinutes: totalActual })
-      .where(eq(schema.weeklySprints.id, sp.id));
+    if (sp.totalEstMinutes !== totalEst || sp.totalActualMinutes !== totalActual) {
+      await tx
+        .update(schema.weeklySprints)
+        .set({ totalEstMinutes: totalEst, totalActualMinutes: totalActual })
+        .where(and(eq(schema.weeklySprints.id, sp.id), eq(schema.weeklySprints.userId, userId)));
+    }
   }
-
-  const planActual = allTasks.reduce((s, t) => s + t.actualMinutes, 0);
-  const planEst = allTasks.reduce((s, t) => s + t.estMinutes, 0);
-  const allClosed =
-    allTasks.length > 0 &&
-    allTasks.every((t) => t.status === "completed" || t.status === "skipped");
 
   await tx
     .update(schema.studyPlans)
@@ -258,7 +313,7 @@ export async function recalculatePlanRollups(
       lastActivityAt: new Date(),
       updatedAt: new Date(),
     })
-    .where(eq(schema.studyPlans.id, planId));
+    .where(and(eq(schema.studyPlans.id, planId), eq(schema.studyPlans.userId, userId)));
 }
 
 export async function updateTaskStatus(
@@ -271,8 +326,8 @@ export async function updateTaskStatus(
   });
   if (!existing) throw new Error("Task not found.");
 
-  return db.transaction(async (tx) => {
-    const [updated] = await tx
+  const updated = await db.transaction(async (tx) => {
+    const [row] = await tx
       .update(schema.studyTasks)
       .set({
         status: input.status,
@@ -304,8 +359,11 @@ export async function updateTaskStatus(
     });
 
     await recalculatePlanRollups(tx, userId, existing.planId);
-    return updated;
+    return row;
   });
+
+  await invalidateUserOverviewCaches(userId, false);
+  return updated;
 }
 
 export async function updateTaskDetails(
@@ -318,7 +376,7 @@ export async function updateTaskDetails(
   });
   if (!existing) throw new Error("Task not found.");
 
-  return db.transaction(async (tx) => {
+  const updated = await db.transaction(async (tx) => {
     let targetSprintId = existing.sprintId;
     if (input.targetDayId && input.targetDayId !== existing.dayId) {
       const targetDay = await tx.query.studyDays.findFirst({
@@ -332,7 +390,7 @@ export async function updateTaskDetails(
       targetSprintId = targetDay.sprintId;
     }
 
-    const [updated] = await tx
+    const [row] = await tx
       .update(schema.studyTasks)
       .set({
         ...(input.title !== undefined ? { title: input.title } : {}),
@@ -351,7 +409,7 @@ export async function updateTaskDetails(
           : {}),
         updatedAt: new Date(),
       })
-      .where(eq(schema.studyTasks.id, taskId))
+      .where(and(eq(schema.studyTasks.id, taskId), eq(schema.studyTasks.userId, userId)))
       .returning();
 
     await tx.insert(schema.taskHistory).values({
@@ -360,13 +418,16 @@ export async function updateTaskDetails(
       taskId: existing.id,
       action: input.targetDayId ? "rescheduled" : "edited",
       fromStatus: existing.status,
-      toStatus: updated.status,
+      toStatus: row.status,
       metadata: input.targetDayId ? { targetDayId: input.targetDayId } : {},
     });
 
     await recalculatePlanRollups(tx, userId, existing.planId);
-    return updated;
+    return row;
   });
+
+  await invalidateUserOverviewCaches(userId, false);
+  return updated;
 }
 
 export async function createPersonalTask(
@@ -382,14 +443,15 @@ export async function createPersonalTask(
   });
   if (!day) throw new Error("Study day not found.");
 
-  return db.transaction(async (tx) => {
-    const existingTasks = await tx
-      .select({ rank: schema.studyTasks.rank })
+  const created = await db.transaction(async (tx) => {
+    const [{ maxRank }] = await tx
+      .select({ maxRank: sql<number>`coalesce(max(${schema.studyTasks.rank}), 0)::int` })
       .from(schema.studyTasks)
-      .where(eq(schema.studyTasks.dayId, day.id));
-    const maxRank = existingTasks.reduce((m, t) => Math.max(m, t.rank), 0);
+      .where(
+        and(eq(schema.studyTasks.dayId, day.id), eq(schema.studyTasks.userId, userId))
+      );
 
-    const [created] = await tx
+    const [row] = await tx
       .insert(schema.studyTasks)
       .values({
         planId: input.planId,
@@ -411,15 +473,18 @@ export async function createPersonalTask(
     await tx.insert(schema.taskHistory).values({
       userId,
       planId: input.planId,
-      taskId: created.id,
+      taskId: row.id,
       action: "created",
-      toStatus: created.status,
+      toStatus: row.status,
       metadata: { taskType: input.taskType },
     });
 
     await recalculatePlanRollups(tx, userId, input.planId);
-    return created;
+    return row;
   });
+
+  await invalidateUserOverviewCaches(userId, false);
+  return created;
 }
 
 export async function reorderDayTasks(
@@ -431,21 +496,28 @@ export async function reorderDayTasks(
     where: and(eq(schema.studyDays.id, dayId), eq(schema.studyDays.userId, userId)),
   });
   if (!day) throw new Error("Day not found.");
+  if (orderedTaskIds.length === 0) return;
 
-  await db.transaction(async (tx) => {
-    for (let i = 0; i < orderedTaskIds.length; i++) {
-      await tx
-        .update(schema.studyTasks)
-        .set({ rank: i + 1, updatedAt: new Date() })
-        .where(
-          and(
-            eq(schema.studyTasks.id, orderedTaskIds[i]),
-            eq(schema.studyTasks.dayId, dayId),
-            eq(schema.studyTasks.userId, userId)
-          )
-        );
-    }
-  });
+  // Single batched SQL CASE update instead of N sequential statements
+  const uniqueIds = Array.from(new Set(orderedTaskIds));
+  const caseChunks = uniqueIds.map((id, idx) => sql`WHEN ${id} THEN ${idx + 1}`);
+  const caseSql = sql.join([sql`CASE ${schema.studyTasks.id}`, ...caseChunks, sql`END`], sql` `);
+
+  await db
+    .update(schema.studyTasks)
+    .set({
+      rank: caseSql,
+      updatedAt: new Date(),
+    })
+    .where(
+      and(
+        eq(schema.studyTasks.dayId, dayId),
+        eq(schema.studyTasks.userId, userId),
+        inArray(schema.studyTasks.id, uniqueIds)
+      )
+    );
+
+  await invalidateUserOverviewCaches(userId, false);
 }
 
 export async function completeSprint(userId: string, planId: number, sprintId: number) {
@@ -458,9 +530,9 @@ export async function completeSprint(userId: string, planId: number, sprintId: n
   });
   if (!sprint) throw new Error("Sprint not found.");
 
-  return db.transaction(async (tx) => {
+  const result = await db.transaction(async (tx) => {
     const sprintTasks = await tx
-      .select()
+      .select({ id: schema.studyTasks.id, status: schema.studyTasks.status })
       .from(schema.studyTasks)
       .where(
         and(
@@ -477,7 +549,12 @@ export async function completeSprint(userId: string, planId: number, sprintId: n
       await tx
         .update(schema.studyTasks)
         .set({ status: "backlog", isBacklog: true, updatedAt: new Date() })
-        .where(inArray(schema.studyTasks.id, pendingIds));
+        .where(
+          and(
+            inArray(schema.studyTasks.id, pendingIds),
+            eq(schema.studyTasks.userId, userId)
+          )
+        );
     }
 
     const finalStatus =
@@ -489,9 +566,13 @@ export async function completeSprint(userId: string, planId: number, sprintId: n
         status: finalStatus,
         actualEndDate: new Date().toISOString().slice(0, 10),
       })
-      .where(eq(schema.weeklySprints.id, sprintId));
+      .where(
+        and(
+          eq(schema.weeklySprints.id, sprintId),
+          eq(schema.weeklySprints.userId, userId)
+        )
+      );
 
-    // Mark sprint milestone achieved
     await tx
       .update(schema.milestones)
       .set({ status: "achieved", achievedAt: new Date() })
@@ -502,7 +583,6 @@ export async function completeSprint(userId: string, planId: number, sprintId: n
         )
       );
 
-    // Activate next sprint if present
     const nextSprint = await tx.query.weeklySprints.findFirst({
       where: and(
         eq(schema.weeklySprints.planId, planId),
@@ -518,12 +598,20 @@ export async function completeSprint(userId: string, planId: number, sprintId: n
           status: "active",
           actualStartDate: new Date().toISOString().slice(0, 10),
         })
-        .where(eq(schema.weeklySprints.id, nextSprint.id));
+        .where(
+          and(
+            eq(schema.weeklySprints.id, nextSprint.id),
+            eq(schema.weeklySprints.userId, userId)
+          )
+        );
     }
 
     await recalculatePlanRollups(tx, userId, planId);
     return { sprintStatus: finalStatus, movedToBacklogCount: pendingIds.length };
   });
+
+  await invalidateUserOverviewCaches(userId, false);
+  return result;
 }
 
 export async function pausePlan(userId: string, planId: number) {
@@ -533,6 +621,7 @@ export async function pausePlan(userId: string, planId: number) {
     .where(and(eq(schema.studyPlans.id, planId), eq(schema.studyPlans.userId, userId)))
     .returning();
   if (!updated) throw new Error("Plan not found.");
+  await invalidateUserOverviewCaches(userId, false);
   return updated;
 }
 
@@ -548,7 +637,7 @@ export async function resumePlan(userId: string, planId: number) {
     : todayIso;
   const breakDays = Math.max(0, diffDaysIso(pausedIso, todayIso));
 
-  return db.transaction(async (tx) => {
+  const updated = await db.transaction(async (tx) => {
     if (breakDays > 0) {
       const days = await tx
         .select()
@@ -560,7 +649,7 @@ export async function resumePlan(userId: string, planId: number) {
           await tx
             .update(schema.studyDays)
             .set({ calendarDate: addDaysIso(d.calendarDate, breakDays) })
-            .where(eq(schema.studyDays.id, d.id));
+            .where(and(eq(schema.studyDays.id, d.id), eq(schema.studyDays.userId, userId)));
         }
       }
 
@@ -579,7 +668,9 @@ export async function resumePlan(userId: string, planId: number) {
               plannedStartDate: addDaysIso(sp.plannedStartDate, breakDays),
               plannedEndDate: addDaysIso(sp.plannedEndDate, breakDays),
             })
-            .where(eq(schema.weeklySprints.id, sp.id));
+            .where(
+              and(eq(schema.weeklySprints.id, sp.id), eq(schema.weeklySprints.userId, userId))
+            );
         }
       }
     }
@@ -589,7 +680,7 @@ export async function resumePlan(userId: string, planId: number) {
         ? addDaysIso(plan.currentCompletionDate, breakDays)
         : plan.currentCompletionDate;
 
-    const [updated] = await tx
+    const [row] = await tx
       .update(schema.studyPlans)
       .set({
         status: "active",
@@ -598,11 +689,14 @@ export async function resumePlan(userId: string, planId: number) {
         currentCompletionDate: newCompletionDate,
         updatedAt: new Date(),
       })
-      .where(eq(schema.studyPlans.id, planId))
+      .where(and(eq(schema.studyPlans.id, planId), eq(schema.studyPlans.userId, userId)))
       .returning();
 
-    return updated;
+    return row;
   });
+
+  await invalidateUserOverviewCaches(userId, false);
+  return updated;
 }
 
 export async function renamePlan(userId: string, planId: number, displayName: string) {
@@ -612,6 +706,7 @@ export async function renamePlan(userId: string, planId: number, displayName: st
     .where(and(eq(schema.studyPlans.id, planId), eq(schema.studyPlans.userId, userId)))
     .returning();
   if (!updated) throw new Error("Plan not found.");
+  await invalidateUserOverviewCaches(userId, false);
   return updated;
 }
 
@@ -621,6 +716,7 @@ export async function deletePlan(userId: string, planId: number) {
     .where(and(eq(schema.studyPlans.id, planId), eq(schema.studyPlans.userId, userId)))
     .returning({ id: schema.studyPlans.id });
   if (deleted.length === 0) throw new Error("Plan not found.");
+  await invalidateUserOverviewCaches(userId, false);
 }
 
 export async function upsertSprintNote(
@@ -638,6 +734,18 @@ export async function upsertSprintNote(
   });
   if (!sprint) throw new Error("Sprint not found.");
 
+  if (input.taskId) {
+    const ownedTask = await db.query.studyTasks.findFirst({
+      columns: { id: true },
+      where: and(
+        eq(schema.studyTasks.id, input.taskId),
+        eq(schema.studyTasks.planId, planId),
+        eq(schema.studyTasks.userId, userId)
+      ),
+    });
+    if (!ownedTask) throw new Error("Linked study task not found.");
+  }
+
   if (input.noteId) {
     const [updated] = await db
       .update(schema.sprintNotes)
@@ -654,10 +762,13 @@ export async function upsertSprintNote(
       .where(
         and(
           eq(schema.sprintNotes.id, input.noteId),
+          eq(schema.sprintNotes.planId, planId),
+          eq(schema.sprintNotes.sprintId, sprintId),
           eq(schema.sprintNotes.userId, userId)
         )
       )
       .returning();
+    if (!updated) throw new Error("Sprint note not found.");
     return updated;
   }
 

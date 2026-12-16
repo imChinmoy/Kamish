@@ -6,6 +6,7 @@ import {
 } from "@/engine/recovery";
 import { generateStudyPlanSchedule } from "@/engine/scheduler";
 import { recalculatePlanRollups } from "@/server/services/plans";
+import { invalidateUserOverviewCaches } from "@/lib/redis";
 import { getTodayIsoLocal } from "@/lib/utils";
 import type { CatchUpStrategy, WeeklyAvailability } from "@/types/planly";
 
@@ -45,7 +46,7 @@ export async function applyCatchUpStrategyForPlan(
     strategy,
   });
 
-  return db.transaction(async (tx) => {
+  const result = await db.transaction(async (tx) => {
     if (strategy === "move_to_backlog" || strategy === "rebalance_remaining") {
       for (const a of recovery.dayAssignments) {
         await tx
@@ -158,6 +159,8 @@ export async function applyCatchUpStrategyForPlan(
     await recalculatePlanRollups(tx, userId, planId);
     return recovery;
   });
+  await invalidateUserOverviewCaches(userId, false);
+  return result;
 }
 
 export async function previewAvailabilityChangeForPlan(
@@ -207,7 +210,7 @@ export async function confirmAvailabilityChangeForPlan(
 
   const preview = await previewAvailabilityChangeForPlan(userId, planId, newAvailability);
 
-  return db.transaction(async (tx) => {
+  const result = await db.transaction(async (tx) => {
     const existingDays = await tx
       .select()
       .from(schema.studyDays)
@@ -289,6 +292,8 @@ export async function confirmAvailabilityChangeForPlan(
     await recalculatePlanRollups(tx, userId, planId);
     return preview;
   });
+  await invalidateUserOverviewCaches(userId, false);
+  return result;
 }
 
 // Re-export schedule helper cleanly for API routes

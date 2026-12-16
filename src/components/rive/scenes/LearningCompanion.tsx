@@ -19,6 +19,7 @@ export function LearningCompanion({
   levelNumber,
   className,
 }: LearningCompanionProps) {
+  const ringGradId = React.useId();
   const moodIdx = MOOD_INDEX[mood];
 
   return (
@@ -34,7 +35,7 @@ export function LearningCompanion({
       fallback={({ isVisible, reducedMotion }) => (
         <svg viewBox="0 0 96 96" className="h-full w-full">
           <defs>
-            <linearGradient id="kamish-comp-ring" x1="0" y1="0" x2="1" y2="1">
+            <linearGradient id={ringGradId} x1="0" y1="0" x2="1" y2="1">
               <stop offset="0%" stopColor="var(--primary)" stopOpacity="0.9" />
               <stop offset="100%" stopColor="var(--success)" stopOpacity="0.65" />
             </linearGradient>
@@ -45,7 +46,7 @@ export function LearningCompanion({
             cy="48"
             r="41"
             fill="var(--surface-elevated)"
-            stroke="url(#kamish-comp-ring)"
+            stroke={`url(#${ringGradId})`}
             strokeWidth="2.5"
             strokeDasharray={mood === "focused" ? "10 5" : "none"}
           />

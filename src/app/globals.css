@@ -301,3 +301,80 @@ html[data-motion="reduced"] .kamish-clay-interactive:hover {
 .no-scrollbar::-webkit-scrollbar {
   display: none;
 }
+
+/* Motion Tokens & Theme-Aware Shimmer System */
+:root {
+  --motion-fast: 150ms;
+  --motion-base: 220ms;
+  --motion-ease: cubic-bezier(0.22, 1, 0.36, 1);
+  --shimmer-base: rgba(15, 23, 42, 0.06);
+  --shimmer-highlight: rgba(255, 255, 255, 0.65);
+}
+
+.dark {
+  --shimmer-base: rgba(148, 163, 184, 0.08);
+  --shimmer-highlight: rgba(255, 255, 255, 0.07);
+}
+
+.amoled {
+  --shimmer-base: rgba(148, 163, 184, 0.07);
+  --shimmer-highlight: rgba(255, 255, 255, 0.06);
+}
+
+@keyframes kamishShimmer {
+  0% {
+    transform: translateX(-100%);
+  }
+  100% {
+    transform: translateX(100%);
+  }
+}
+
+@keyframes kamishFadeIn {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+.kamish-shimmer {
+  position: relative;
+  overflow: hidden;
+  background-color: var(--shimmer-base);
+}
+
+.kamish-shimmer::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  transform: translateX(-100%);
+  background: linear-gradient(
+    90deg,
+    transparent 0%,
+    var(--shimmer-highlight) 50%,
+    transparent 100%
+  );
+  animation: kamishShimmer 1.6s cubic-bezier(0.4, 0, 0.2, 1) infinite;
+  will-change: transform;
+}
+
+.kamish-handoff-enter {
+  animation: kamishFadeIn var(--motion-base) var(--motion-ease) forwards;
+}
+
+html[data-motion="reduced"] .kamish-shimmer::after,
+@media (prefers-reduced-motion: reduce) {
+  .kamish-shimmer::after {
+    animation: none;
+    display: none;
+  }
+  .kamish-clay-interactive,
+  .kamish-clay-interactive:hover,
+  .kamish-handoff-enter {
+    animation: none !important;
+    transition: none !important;
+    transform: none !important;
+  }
+}

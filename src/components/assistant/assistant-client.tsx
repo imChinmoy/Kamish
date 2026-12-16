@@ -9,6 +9,7 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { cn } from "@/lib/utils";
+import { sanitizeInternalHref } from "@/lib/security";
 import { toast } from "sonner";
 
 type ContextKind = "general" | "roadmap" | "dsa" | "system_design" | "project" | "placement" | "resume";
@@ -302,7 +303,7 @@ export function AssistantClient({
                       {m.structuredPayload.recommendedLinks.map((lnk, i) => (
                         <Link
                           key={i}
-                          href={lnk.href.startsWith("/") ? lnk.href : "/explore"}
+                          href={sanitizeInternalHref(lnk.href, "/explore")}
                           className="inline-flex items-center gap-1 rounded border border-border bg-surface px-2 py-1 text-[11px] font-medium text-primary hover:border-primary/50"
                         >
                           {lnk.label}

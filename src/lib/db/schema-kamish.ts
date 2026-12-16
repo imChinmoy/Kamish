@@ -100,6 +100,7 @@ export const roadmapModules = pgTable(
   },
   (table) => [
     index("roadmap_modules_roadmap_id_idx").on(table.roadmapId),
+    index("roadmap_modules_roadmap_order_idx").on(table.roadmapId, table.moduleOrder),
     index("roadmap_modules_stage_id_idx").on(table.stageId),
   ]
 );
@@ -140,6 +141,7 @@ export const roadmapTopics = pgTable(
   (table) => [
     uniqueIndex("roadmap_topics_roadmap_slug_uidx").on(table.roadmapId, table.slug),
     index("roadmap_topics_roadmap_id_idx").on(table.roadmapId),
+    index("roadmap_topics_roadmap_stage_id_idx").on(table.roadmapId, table.stageId, table.id),
     index("roadmap_topics_stage_id_idx").on(table.stageId),
     index("roadmap_topics_module_id_idx").on(table.moduleId),
   ]
@@ -193,6 +195,7 @@ export const userRoadmapProgress = pgTable(
   (table) => [
     uniqueIndex("user_roadmap_progress_user_topic_uidx").on(table.userId, table.topicId),
     index("user_roadmap_progress_user_roadmap_idx").on(table.userId, table.roadmapId),
+    index("user_roadmap_progress_user_status_rm_idx").on(table.userId, table.status, table.roadmapId),
   ]
 );
 
@@ -353,6 +356,7 @@ export const aiMessages = pgTable(
   (table) => [
     index("ai_messages_conv_created_idx").on(table.conversationId, table.createdAt),
     index("ai_messages_user_created_idx").on(table.userId, table.createdAt),
+    index("ai_messages_user_role_created_idx").on(table.userId, table.role, table.createdAt),
   ]
 );
 
@@ -632,5 +636,8 @@ export const mockInterviews = pgTable(
     createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
     completedAt: timestamp("completed_at", { withTimezone: true }),
   },
-  (table) => [index("mock_interviews_user_created_idx").on(table.userId, table.createdAt)]
+  (table) => [
+    index("mock_interviews_user_created_idx").on(table.userId, table.createdAt),
+    index("mock_interviews_user_status_idx").on(table.userId, table.status),
+  ]
 );

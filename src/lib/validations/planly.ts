@@ -1,4 +1,10 @@
 import { z } from "zod";
+import { isValidCalendarDateIso } from "@/lib/security";
+
+export const CalendarDateIsoSchema = z
+  .string()
+  .regex(/^\d{4}-\d{2}-\d{2}$/, "Date must use YYYY-MM-DD format.")
+  .refine(isValidCalendarDateIso, "Enter a valid calendar date.");
 
 export const RoleSchema = z.enum([
   "SDE Intern",
@@ -86,21 +92,25 @@ export const SaveDraftSchema = z.object({
   companyRegion: CompanyRegionSchema.optional(),
   preferredLanguage: CodingLanguageSchema.optional(),
   preferredStudyTime: StudyTimeSchema.optional(),
-  targetCompletionDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).nullable().optional(),
-  startDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).nullable().optional(),
+  targetCompletionDate: CalendarDateIsoSchema.nullable().optional(),
+  startDate: CalendarDateIsoSchema.nullable().optional(),
   planName: z.string().trim().min(1).max(60).optional(),
   timezone: z.string().min(1).max(64).optional(),
   availability: WeeklyAvailabilitySchema.optional(),
-  subjects: z.array(SubjectLevelSelectionSchema).optional(),
-  excludedTopicIds: z.array(z.number().int().positive()).optional(),
+  subjects: z.array(SubjectLevelSelectionSchema).max(20).optional(),
+  excludedTopicIds: z.array(z.number().int().positive()).max(300).optional(),
 });
 
 export const GeneratePlanSchema = z.object({
   goalId: z.number().int().positive(),
   planName: z.string().trim().min(1, "Enter a plan name (1–60 characters).").max(60),
-  startDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
-  targetCompletionDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).nullable().optional(),
+  startDate: CalendarDateIsoSchema,
+  targetCompletionDate: CalendarDateIsoSchema.nullable().optional(),
   availability: WeeklyAvailabilitySchema,
+});
+
+export const ReorderDayTasksSchema = z.object({
+  orderedTaskIds: z.array(z.number().int().positive()).min(1).max(100),
 });
 
 export const TaskStatusUpdateSchema = z.object({
@@ -171,7 +181,7 @@ export const SprintNoteUpsertSchema = z.object({
   pseudocode: z.string().max(4000).default(""),
   timeComplexity: z.string().max(64).default(""),
   spaceComplexity: z.string().max(64).default(""),
-  commonPointers: z.array(z.string().trim().max(300)).default([]),
+  commonPointers: z.array(z.string().trim().max(300)).max(20).default([]),
 });
 
 export const UserSettingsSchema = z.object({

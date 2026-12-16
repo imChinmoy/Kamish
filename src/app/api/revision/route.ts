@@ -6,6 +6,11 @@ import { ensureProfileRecord } from "@/lib/auth/session";
 import { FlashcardCreateSchema, FlashcardReviewSchema } from "@/lib/validations/kamish";
 import { computeSm2Review } from "@/engine/gamification";
 import { awardXpAndSync } from "@/server/services/gamification";
+import {
+  checkRateLimit,
+  invalidateUserOverviewCaches,
+  rateLimitExceededResponse,
+} from "@/lib/redis";
 
 export async function GET() {
   const ctx = await requireApiContext();
@@ -32,7 +37,11 @@ export async function GET() {
 }
 
 export async function POST(request: Request) {
-  const ctx = await requireApiContext();
+  const ctx = await requireApiContext({
+    request,
+    rateLimitScope: "revision_review",
+    maxBodyBytes: 32_768,
+  });
   if (!ctx.ok) return ctx.response;
 
   try {
@@ -42,6 +51,18 @@ export async function POST(request: Request) {
     if ("flashcardId" in body) {
       const parsed = FlashcardReviewSchema.safeParse(body);
       if (!parsed.success) return validationErrorResponse(parsed.error);
+
+      const cardCooldown = await checkRateLimit(
+        "revision_review",
+        `${ctx.user.id}:card:${parsed.data.flashcardId}`,
+        { limit: 3, windowSeconds: 60 }
+      );
+      if (!cardCooldown.allowed) {
+        return rateLimitExceededResponse(
+          cardCooldown,
+          "Wait a moment before reviewing this same flashcard again."
+        );
+      }
 
       const card = await db.query.flashcards.findFirst({
         where: and(
@@ -58,26 +79,35 @@ export async function POST(request: Request) {
         quality: parsed.data.quality,
       });
 
-      const [updated] = await db
-        .update(schema.flashcards)
-        .set({
-          easeFactor: sm2.easeFactor,
-          intervalDays: sm2.intervalDays,
-          repetitions: sm2.repetitions,
-          nextReviewAt: sm2.nextReviewAt,
-          lastReviewedAt: new Date(),
-        })
-        .where(eq(schema.flashcards.id, card.id))
-        .returning();
+      const { updated, reviewRow } = await db.transaction(async (tx) => {
+        const [upd] = await tx
+          .update(schema.flashcards)
+          .set({
+            easeFactor: sm2.easeFactor,
+            intervalDays: sm2.intervalDays,
+            repetitions: sm2.repetitions,
+            nextReviewAt: sm2.nextReviewAt,
+            lastReviewedAt: new Date(),
+          })
+          .where(
+            and(
+              eq(schema.flashcards.id, card.id),
+              eq(schema.flashcards.userId, ctx.user.id)
+            )
+          )
+          .returning();
 
-      const [reviewRow] = await db
-        .insert(schema.flashcardReviews)
-        .values({
-          userId: ctx.user.id,
-          flashcardId: card.id,
-          quality: parsed.data.quality,
-        })
-        .returning();
+        const [rev] = await tx
+          .insert(schema.flashcardReviews)
+          .values({
+            userId: ctx.user.id,
+            flashcardId: card.id,
+            quality: parsed.data.quality,
+          })
+          .returning();
+
+        return { updated: upd, reviewRow: rev };
+      });
 
       const xpResult = await awardXpAndSync({
         userId: ctx.user.id,
@@ -87,6 +117,8 @@ export async function POST(request: Request) {
         xpAmount: parsed.data.quality >= 3 ? 12 : 5,
         description: `Reviewed flashcard (${card.topicSlug})`,
       });
+
+      await invalidateUserOverviewCaches(ctx.user.id, true);
 
       return NextResponse.json({ flashcard: updated, xpResult });
     }

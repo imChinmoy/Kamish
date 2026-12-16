@@ -5,6 +5,8 @@ import { useRouter } from "next/navigation";
 import { ArrowRight, BookOpen, Code2, Compass, FileText, FolderGit2, Loader2, Search, Sparkles, X } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { useKamishTheme } from "@/components/theme/kamish-theme-provider";
+import { SearchSkeleton } from "@/components/feedback/skeleton";
+import { sanitizeInternalHref } from "@/lib/security";
 
 export interface GlobalSearchResult {
   id: string;
@@ -119,7 +121,7 @@ export function SearchExpand({ className }: { className?: string }) {
       }
     }
     setOpen(false);
-    router.push(item.href);
+    router.push(sanitizeInternalHref(item.href, "/explore"));
   }
 
   return (
@@ -208,13 +210,15 @@ export function SearchExpand({ className }: { className?: string }) {
 
           <div className="no-scrollbar max-h-80 overflow-y-auto p-1.5">
             {results.length === 0 ? (
-              <div className="px-3 py-6 text-center text-xs text-muted-foreground">
-                {loading
-                  ? "Searching knowledge graph…"
-                  : query.trim()
+              loading ? (
+                <SearchSkeleton items={4} />
+              ) : (
+                <div className="px-3 py-6 text-center text-xs text-muted-foreground">
+                  {query.trim()
                     ? `No matches found for "${query}".`
                     : "Start typing to search across KAMISH roadmaps, topics, guides, projects, and your study sheets."}
-              </div>
+                </div>
+              )
             ) : (
               results.map((item, idx) => (
                 <button

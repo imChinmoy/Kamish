@@ -29,7 +29,10 @@ const WorkspaceActionSchema = z.discriminatedUnion("kind", [
 ]);
 
 export async function POST(request: Request) {
-  const ctx = await requireApiContext();
+  const ctx = await requireApiContext({
+    request,
+    maxBodyBytes: 65_536,
+  });
   if (!ctx.ok) return ctx.response;
 
   try {
@@ -70,6 +73,6 @@ export async function POST(request: Request) {
         });
     }
   } catch (err) {
-    return serverErrorResponse(err, "AI workspace action failed.");
+    return serverErrorResponse(err, "AI workspace action failed.", ctx.requestId);
   }
 }

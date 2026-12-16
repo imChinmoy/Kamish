@@ -2,16 +2,19 @@ import type { Metadata } from "next";
 import { Geist, Geist_Mono } from "next/font/google";
 import { Toaster } from "sonner";
 import { KamishThemeProvider } from "@/components/theme/kamish-theme-provider";
+import { WebVitalsReporter } from "@/components/observability/web-vitals-reporter";
 import "./globals.css";
 
 const geistSans = Geist({
   subsets: ["latin"],
   variable: "--font-geist-sans",
+  display: "swap",
 });
 
 const geistMono = Geist_Mono({
   subsets: ["latin"],
   variable: "--font-geist-mono",
+  display: "swap",
 });
 
 export const metadata: Metadata = {
@@ -38,6 +41,7 @@ export default function RootLayout({
     >
       <body className="min-h-screen font-sans antialiased">
         <KamishThemeProvider>
+          <WebVitalsReporter />
           {children}
           <Toaster position="bottom-right" richColors closeButton />
         </KamishThemeProvider>

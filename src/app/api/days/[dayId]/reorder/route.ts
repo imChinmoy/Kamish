@@ -1,17 +1,17 @@
 import { NextResponse } from "next/server";
-import { z } from "zod";
 import { requireApiContext, serverErrorResponse, validationErrorResponse } from "@/lib/api/response";
+import { ReorderDayTasksSchema } from "@/lib/validations/planly";
 import { reorderDayTasks } from "@/server/services/plans";
-
-const ReorderSchema = z.object({
-  orderedTaskIds: z.array(z.number().int().positive()).min(1),
-});
 
 export async function POST(
   request: Request,
   context: { params: Promise<{ dayId: string }> }
 ) {
-  const ctx = await requireApiContext();
+  const ctx = await requireApiContext({
+    request,
+    rateLimitScope: "write_mutation",
+    maxBodyBytes: 32_768,
+  });
   if (!ctx.ok) return ctx.response;
 
   const { dayId: rawDayId } = await context.params;
@@ -22,12 +22,12 @@ export async function POST(
 
   try {
     const body = await request.json();
-    const parsed = ReorderSchema.safeParse(body);
+    const parsed = ReorderDayTasksSchema.safeParse(body);
     if (!parsed.success) return validationErrorResponse(parsed.error);
 
     await reorderDayTasks(ctx.user.id, dayId, parsed.data.orderedTaskIds);
     return NextResponse.json({ reordered: true });
   } catch (err) {
-    return serverErrorResponse(err, "Failed to reorder tasks.");
+    return serverErrorResponse(err, "Failed to reorder tasks.", ctx.requestId);
   }
 }

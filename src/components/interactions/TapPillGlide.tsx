@@ -44,9 +44,11 @@ export function TapPillGlide<T extends string>({
     });
   }, [value]);
 
+  const optionsSig = options.map((o) => `${o.value}:${o.count ?? ""}`).join("|");
+
   React.useLayoutEffect(() => {
     measure();
-  }, [measure, options]);
+  }, [measure, optionsSig]);
 
   React.useEffect(() => {
     const onResize = () => measure();

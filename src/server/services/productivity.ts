@@ -1,7 +1,14 @@
-import { and, asc, desc, eq } from "drizzle-orm";
+import { and, asc, desc, eq, notInArray } from "drizzle-orm";
 import { db, schema } from "@/lib/db";
 import { recalculatePlanRollups } from "@/server/services/plans";
 import { awardXpAndSync } from "@/server/services/gamification";
+import { getAllSubjectsWithTopics } from "@/server/repositories/curriculum";
+import {
+  RedisKeys,
+  cacheGetOrSet,
+  invalidateUserOverviewCaches,
+  invalidateUserPreferencesCaches,
+} from "@/lib/redis";
 import { getTodayIsoLocal } from "@/lib/utils";
 import { addDaysIso } from "@/engine/workload";
 import type {
@@ -28,160 +35,190 @@ export function computeStudyStreakDays(
 }
 
 export async function getDashboardOverview(userId: string) {
-  const [profile, prefs, plans, tasks, sessions, practice, milestones] =
-    await Promise.all([
-      db.query.profiles.findFirst({ where: eq(schema.profiles.id, userId) }),
-      db.query.userPreferences.findFirst({
-        where: eq(schema.userPreferences.userId, userId),
-      }),
-      db
-        .select()
-        .from(schema.studyPlans)
-        .where(eq(schema.studyPlans.userId, userId))
-        .orderBy(desc(schema.studyPlans.updatedAt)),
-      db
-        .select()
-        .from(schema.studyTasks)
-        .where(eq(schema.studyTasks.userId, userId)),
-      db
-        .select()
-        .from(schema.studySessions)
-        .where(eq(schema.studySessions.userId, userId))
-        .orderBy(desc(schema.studySessions.startedAt)),
-      db
-        .select()
-        .from(schema.practiceRecords)
-        .where(eq(schema.practiceRecords.userId, userId))
-        .orderBy(desc(schema.practiceRecords.solvedAt)),
-      db
-        .select()
-        .from(schema.milestones)
-        .where(eq(schema.milestones.userId, userId))
-        .orderBy(asc(schema.milestones.targetDate)),
-    ]);
+  return await cacheGetOrSet(
+    RedisKeys.userDashboard(userId),
+    { ttlSeconds: 90, swrSeconds: 30 },
+    async () => {
+      const [profile, prefs, plans, tasks, sessions, practice, milestones] =
+        await Promise.all([
+          db.query.profiles.findFirst({ where: eq(schema.profiles.id, userId) }),
+          db.query.userPreferences.findFirst({
+            where: eq(schema.userPreferences.userId, userId),
+          }),
+          db
+            .select()
+            .from(schema.studyPlans)
+            .where(eq(schema.studyPlans.userId, userId))
+            .orderBy(desc(schema.studyPlans.updatedAt)),
+          db
+            .select({
+              id: schema.studyTasks.id,
+              planId: schema.studyTasks.planId,
+              dayId: schema.studyTasks.dayId,
+              sprintId: schema.studyTasks.sprintId,
+              subjectId: schema.studyTasks.subjectId,
+              title: schema.studyTasks.title,
+              status: schema.studyTasks.status,
+              rank: schema.studyTasks.rank,
+              estMinutes: schema.studyTasks.estMinutes,
+              actualMinutes: schema.studyTasks.actualMinutes,
+              completedAt: schema.studyTasks.completedAt,
+              taskType: schema.studyTasks.taskType,
+            })
+            .from(schema.studyTasks)
+            .where(eq(schema.studyTasks.userId, userId)),
+          db
+            .select({
+              id: schema.studySessions.id,
+              activeSeconds: schema.studySessions.activeSeconds,
+              startedAt: schema.studySessions.startedAt,
+            })
+            .from(schema.studySessions)
+            .where(eq(schema.studySessions.userId, userId))
+            .orderBy(desc(schema.studySessions.startedAt))
+            .limit(300),
+          db
+            .select()
+            .from(schema.practiceRecords)
+            .where(eq(schema.practiceRecords.userId, userId))
+            .orderBy(desc(schema.practiceRecords.solvedAt))
+            .limit(200),
+          db
+            .select()
+            .from(schema.milestones)
+            .where(
+              and(
+                eq(schema.milestones.userId, userId),
+                eq(schema.milestones.status, "upcoming")
+              )
+            )
+            .orderBy(asc(schema.milestones.targetDate))
+            .limit(4),
+        ]);
 
-  const todayIso = getTodayIsoLocal(profile?.timezone ?? "UTC");
-  const activePlan = plans.find((p) => p.status === "active") ?? plans[0] ?? null;
+      const todayIso = getTodayIsoLocal(profile?.timezone ?? "UTC");
+      const activePlan = plans.find((p) => p.status === "active") ?? plans[0] ?? null;
 
-  const days = activePlan
-    ? await db
-        .select()
-        .from(schema.studyDays)
-        .where(
-          and(
-            eq(schema.studyDays.planId, activePlan.id),
-            eq(schema.studyDays.userId, userId)
+      const [days, sprints] = activePlan
+        ? await Promise.all([
+            db
+              .select()
+              .from(schema.studyDays)
+              .where(
+                and(
+                  eq(schema.studyDays.planId, activePlan.id),
+                  eq(schema.studyDays.userId, userId)
+                )
+              )
+              .orderBy(asc(schema.studyDays.planDayNo)),
+            db
+              .select()
+              .from(schema.weeklySprints)
+              .where(
+                and(
+                  eq(schema.weeklySprints.planId, activePlan.id),
+                  eq(schema.weeklySprints.userId, userId)
+                )
+              )
+              .orderBy(asc(schema.weeklySprints.sprintNo)),
+          ])
+        : [[], []];
+
+      const todayDay = days.find((d) => d.calendarDate === todayIso) ?? null;
+      const todayTasks = todayDay
+        ? tasks
+            .filter((t) => t.dayId === todayDay.id && t.status !== "backlog")
+            .sort((a, b) => a.rank - b.rank)
+        : [];
+
+      const todayCompletedCount = todayTasks.filter(
+        (t) => t.status === "completed"
+      ).length;
+      const todayCompletionPercent =
+        todayTasks.length > 0
+          ? Math.round((todayCompletedCount / todayTasks.length) * 100)
+          : 0;
+
+      const planTasks = activePlan
+        ? tasks.filter((t) => t.planId === activePlan.id)
+        : [];
+      const overallCompletedTasks = planTasks.filter(
+        (t) => t.status === "completed"
+      ).length;
+      const overallProgressPercent =
+        planTasks.length > 0
+          ? Math.round((overallCompletedTasks / planTasks.length) * 100)
+          : 0;
+
+      const overdueDayIds = new Set(
+        days
+          .filter(
+            (d) =>
+              d.calendarDate < todayIso && !d.isDayOff && d.status !== "vacation"
           )
-        )
-        .orderBy(asc(schema.studyDays.planDayNo))
-    : [];
+          .map((d) => d.id)
+      );
+      const overdueTasks = planTasks.filter(
+        (t) =>
+          overdueDayIds.has(t.dayId) &&
+          (t.status === "not_started" || t.status === "in_progress")
+      );
 
-  const sprints = activePlan
-    ? await db
-        .select()
-        .from(schema.weeklySprints)
-        .where(
-          and(
-            eq(schema.weeklySprints.planId, activePlan.id),
-            eq(schema.weeklySprints.userId, userId)
-          )
-        )
-        .orderBy(asc(schema.weeklySprints.sprintNo))
-    : [];
+      const currentSprint =
+        sprints.find((s) => s.status === "active" || s.status === "catch_up") ??
+        sprints[0] ??
+        null;
 
-  const todayDay = days.find((d) => d.calendarDate === todayIso) ?? null;
-  const todayTasks = todayDay
-    ? tasks
-        .filter((t) => t.dayId === todayDay.id && t.status !== "backlog")
-        .sort((a, b) => a.rank - b.rank)
-    : [];
+      const activeDates: string[] = [];
+      for (const t of tasks) {
+        if (t.completedAt) activeDates.push(t.completedAt.toISOString().slice(0, 10));
+      }
+      for (const s of sessions) {
+        if (s.activeSeconds >= 300) {
+          activeDates.push(s.startedAt.toISOString().slice(0, 10));
+        }
+      }
+      for (const p of practice) {
+        activeDates.push(p.solvedAt.toISOString().slice(0, 10));
+      }
+      const streakDays = computeStudyStreakDays(activeDates, todayIso);
 
-  const todayCompletedCount = todayTasks.filter(
-    (t) => t.status === "completed"
-  ).length;
-  const todayCompletionPercent =
-    todayTasks.length > 0
-      ? Math.round((todayCompletedCount / todayTasks.length) * 100)
-      : 0;
+      const totalStudyMinutes = Math.round(
+        sessions.reduce((s, sess) => s + sess.activeSeconds, 0) / 60
+      );
 
-  const planTasks = activePlan
-    ? tasks.filter((t) => t.planId === activePlan.id)
-    : [];
-  const overallCompletedTasks = planTasks.filter(
-    (t) => t.status === "completed"
-  ).length;
-  const overallProgressPercent =
-    planTasks.length > 0
-      ? Math.round((overallCompletedTasks / planTasks.length) * 100)
-      : 0;
-
-  const overdueDayIds = new Set(
-    days
-      .filter((d) => d.calendarDate < todayIso && !d.isDayOff && d.status !== "vacation")
-      .map((d) => d.id)
-  );
-  const overdueTasks = planTasks.filter(
-    (t) =>
-      overdueDayIds.has(t.dayId) &&
-      (t.status === "not_started" || t.status === "in_progress")
-  );
-
-  const currentSprint =
-    sprints.find((s) => s.status === "active" || s.status === "catch_up") ??
-    sprints[0] ??
-    null;
-
-  // Compute study streak from completed tasks, sessions >= 5m, and practice logs
-  const activeDates: string[] = [];
-  for (const t of tasks) {
-    if (t.completedAt) activeDates.push(t.completedAt.toISOString().slice(0, 10));
-  }
-  for (const s of sessions) {
-    if (s.activeSeconds >= 300) {
-      activeDates.push(s.startedAt.toISOString().slice(0, 10));
+      return {
+        profile,
+        prefs,
+        todayIso,
+        plans,
+        activePlan,
+        currentSprint,
+        todayDay,
+        todayTasks,
+        todayCompletionPercent,
+        overallProgressPercent,
+        overallCompletedTasks,
+        overallTotalTasks: planTasks.length,
+        overdueTasks,
+        streakDays,
+        totalStudyMinutes,
+        upcomingMilestones: milestones,
+        recentPractice: practice.slice(0, 5),
+      };
     }
-  }
-  for (const p of practice) {
-    activeDates.push(p.solvedAt.toISOString().slice(0, 10));
-  }
-  const streakDays = computeStudyStreakDays(activeDates, todayIso);
-
-  const totalStudyMinutes = Math.round(
-    sessions.reduce((s, sess) => s + sess.activeSeconds, 0) / 60
   );
-
-  return {
-    profile,
-    prefs,
-    todayIso,
-    plans,
-    activePlan,
-    currentSprint,
-    todayDay,
-    todayTasks,
-    todayCompletionPercent,
-    overallProgressPercent,
-    overallCompletedTasks,
-    overallTotalTasks: planTasks.length,
-    overdueTasks,
-    streakDays,
-    totalStudyMinutes,
-    upcomingMilestones: milestones
-      .filter((m) => m.status === "upcoming")
-      .slice(0, 4),
-    recentPractice: practice.slice(0, 5),
-  };
 }
 
 export async function listPracticeRecords(userId: string) {
-  const [records, subjectsList, topicsList, tasksList] = await Promise.all([
+  const [records, subjectsCatalog, tasksList] = await Promise.all([
     db
       .select()
       .from(schema.practiceRecords)
       .where(eq(schema.practiceRecords.userId, userId))
-      .orderBy(desc(schema.practiceRecords.solvedAt)),
-    db.select().from(schema.subjects).orderBy(asc(schema.subjects.displayOrder)),
-    db.select().from(schema.topics).orderBy(asc(schema.topics.priorityRank)),
+      .orderBy(desc(schema.practiceRecords.solvedAt))
+      .limit(200),
+    getAllSubjectsWithTopics(),
     db
       .select({
         id: schema.studyTasks.id,
@@ -192,8 +229,21 @@ export async function listPracticeRecords(userId: string) {
         status: schema.studyTasks.status,
       })
       .from(schema.studyTasks)
-      .where(eq(schema.studyTasks.userId, userId)),
+      .where(
+        and(
+          eq(schema.studyTasks.userId, userId),
+          notInArray(schema.studyTasks.status, ["completed", "skipped"])
+        )
+      )
+      .limit(100),
   ]);
+
+  const subjectsList = subjectsCatalog.map((s) => {
+    const { topics: _topics, ...rest } = s;
+    void _topics;
+    return rest;
+  });
+  const topicsList = subjectsCatalog.flatMap((s) => s.topics);
 
   const subjectMap = new Map(subjectsList.map((s) => [s.id, s]));
   const topicMap = new Map(topicsList.map((t) => [t.id, t]));
@@ -206,9 +256,7 @@ export async function listPracticeRecords(userId: string) {
     })),
     subjects: subjectsList,
     topics: topicsList,
-    availableTasks: tasksList.filter(
-      (t) => t.status !== "completed" && t.status !== "skipped"
-    ),
+    availableTasks: tasksList,
   };
 }
 
@@ -217,11 +265,51 @@ export async function createPracticeRecord(
   input: z.infer<typeof PracticeRecordCreateSchema>
 ) {
   const created = await db.transaction(async (tx) => {
+    if (input.planId) {
+      const ownedPlan = await tx.query.studyPlans.findFirst({
+        columns: { id: true },
+        where: and(
+          eq(schema.studyPlans.id, input.planId),
+          eq(schema.studyPlans.userId, userId)
+        ),
+      });
+      if (!ownedPlan) {
+        throw new Error("Study plan not found or access denied.");
+      }
+    }
+
+    let linkedTask:
+      | {
+          id: number;
+          planId: number;
+          actualMinutes: number;
+          completedAt: Date | null;
+        }
+      | undefined;
+
+    if (input.taskId) {
+      linkedTask = await tx.query.studyTasks.findFirst({
+        columns: {
+          id: true,
+          planId: true,
+          actualMinutes: true,
+          completedAt: true,
+        },
+        where: and(
+          eq(schema.studyTasks.id, input.taskId),
+          eq(schema.studyTasks.userId, userId)
+        ),
+      });
+      if (!linkedTask) {
+        throw new Error("Linked task not found or access denied.");
+      }
+    }
+
     const [inserted] = await tx
       .insert(schema.practiceRecords)
       .values({
         userId,
-        planId: input.planId ?? null,
+        planId: input.planId ?? linkedTask?.planId ?? null,
         taskId: input.taskId ?? null,
         subjectId: input.subjectId,
         topicId: input.topicId ?? null,
@@ -234,27 +322,24 @@ export async function createPracticeRecord(
       })
       .returning();
 
-    if (input.taskId) {
-      const linkedTask = await tx.query.studyTasks.findFirst({
-        where: and(
-          eq(schema.studyTasks.id, input.taskId),
-          eq(schema.studyTasks.userId, userId)
-        ),
-      });
-      if (linkedTask) {
-        const nextMinutes = linkedTask.actualMinutes + input.durationMinutes;
-        await tx
-          .update(schema.studyTasks)
-          .set({
-            actualMinutes: nextMinutes,
-            status: input.isCorrect ? "completed" : "in_progress",
-            completedAt: input.isCorrect ? new Date() : linkedTask.completedAt,
-            updatedAt: new Date(),
-          })
-          .where(eq(schema.studyTasks.id, linkedTask.id));
+    if (linkedTask) {
+      const nextMinutes = linkedTask.actualMinutes + input.durationMinutes;
+      await tx
+        .update(schema.studyTasks)
+        .set({
+          actualMinutes: nextMinutes,
+          status: input.isCorrect ? "completed" : "in_progress",
+          completedAt: input.isCorrect ? new Date() : linkedTask.completedAt,
+          updatedAt: new Date(),
+        })
+        .where(
+          and(
+            eq(schema.studyTasks.id, linkedTask.id),
+            eq(schema.studyTasks.userId, userId)
+          )
+        );
 
-        await recalculatePlanRollups(tx, userId, linkedTask.planId);
-      }
+      await recalculatePlanRollups(tx, userId, linkedTask.planId);
     }
 
     return inserted;
@@ -267,9 +352,12 @@ export async function createPracticeRecord(
       eventKey: `practice:${input.subjectId}:${normalizedKey}`,
       sourceType: "practice_problem",
       sourceId: String(created.id),
-      xpAmount: input.difficulty === "hard" ? 40 : input.difficulty === "medium" ? 25 : 15,
+      xpAmount:
+        input.difficulty === "hard" ? 40 : input.difficulty === "medium" ? 25 : 15,
       description: `Solved practice problem: ${input.problemTitle}`,
     });
+  } else {
+    await invalidateUserOverviewCaches(userId, false);
   }
 
   return created;
@@ -312,48 +400,80 @@ export async function startOrResumeTimerSession(
         timerState: "running",
         lastHeartbeatAt: new Date(),
       })
-      .where(eq(schema.studySessions.id, existing.id))
+      .where(
+        and(
+          eq(schema.studySessions.id, existing.id),
+          eq(schema.studySessions.userId, userId)
+        )
+      )
       .returning();
+    await invalidateUserOverviewCaches(userId, false);
     return resumed;
   }
 
-  // Pause any other running session first to avoid concurrent double counting
-  await db
-    .update(schema.studySessions)
-    .set({ timerState: "paused_manual" })
-    .where(
-      and(
-        eq(schema.studySessions.userId, userId),
-        eq(schema.studySessions.timerState, "running")
-      )
-    );
+  const created = await db.transaction(async (tx) => {
+    if (input.planId) {
+      const ownedPlan = await tx.query.studyPlans.findFirst({
+        columns: { id: true },
+        where: and(
+          eq(schema.studyPlans.id, input.planId),
+          eq(schema.studyPlans.userId, userId)
+        ),
+      });
+      if (!ownedPlan) throw new Error("Study plan not found.");
+    }
 
-  const [created] = await db
-    .insert(schema.studySessions)
-    .values({
-      userId,
-      planId: input.planId ?? null,
-      taskId: input.taskId ?? null,
-      subjectId: input.subjectId ?? null,
-      timerState: "running",
-      activeSeconds: 0,
-      lastSequence: 0,
-    })
-    .returning();
+    if (input.taskId) {
+      const ownedTask = await tx.query.studyTasks.findFirst({
+        columns: { id: true },
+        where: and(
+          eq(schema.studyTasks.id, input.taskId),
+          eq(schema.studyTasks.userId, userId)
+        ),
+      });
+      if (!ownedTask) throw new Error("Study task not found.");
+    }
 
-  if (input.taskId) {
-    await db
-      .update(schema.studyTasks)
-      .set({ status: "in_progress", lastSessionAt: new Date(), updatedAt: new Date() })
+    await tx
+      .update(schema.studySessions)
+      .set({ timerState: "paused_manual" })
       .where(
         and(
-          eq(schema.studyTasks.id, input.taskId),
-          eq(schema.studyTasks.userId, userId),
-          eq(schema.studyTasks.status, "not_started")
+          eq(schema.studySessions.userId, userId),
+          eq(schema.studySessions.timerState, "running")
         )
       );
-  }
 
+    const [inserted] = await tx
+      .insert(schema.studySessions)
+      .values({
+        userId,
+        planId: input.planId ?? null,
+        taskId: input.taskId ?? null,
+        subjectId: input.subjectId ?? null,
+        timerState: "running",
+        activeSeconds: 0,
+        lastSequence: 0,
+      })
+      .returning();
+
+    if (input.taskId) {
+      await tx
+        .update(schema.studyTasks)
+        .set({ status: "in_progress", lastSessionAt: new Date(), updatedAt: new Date() })
+        .where(
+          and(
+            eq(schema.studyTasks.id, input.taskId),
+            eq(schema.studyTasks.userId, userId),
+            eq(schema.studyTasks.status, "not_started")
+          )
+        );
+    }
+
+    return inserted;
+  });
+
+  await invalidateUserOverviewCaches(userId, false);
   return created;
 }
 
@@ -370,7 +490,6 @@ export async function heartbeatTimerSession(
   if (!existing) throw new Error("Session not found.");
   if (existing.timerState !== "running") return existing;
 
-  // Monotonic sequence & activeSeconds guard so paused/stale walls never overwrite progress
   if (input.sequence <= existing.lastSequence) return existing;
 
   const safeSeconds = Math.max(existing.activeSeconds, input.activeSeconds);
@@ -382,7 +501,12 @@ export async function heartbeatTimerSession(
       lastSequence: input.sequence,
       lastHeartbeatAt: new Date(),
     })
-    .where(eq(schema.studySessions.id, existing.id))
+    .where(
+      and(
+        eq(schema.studySessions.id, existing.id),
+        eq(schema.studySessions.userId, userId)
+      )
+    )
     .returning();
 
   return updated;
@@ -407,8 +531,8 @@ export async function transitionTimerSession(
     activeSeconds ?? existing.activeSeconds
   );
 
-  return db.transaction(async (tx) => {
-    const [updated] = await tx
+  const updated = await db.transaction(async (tx) => {
+    const [row] = await tx
       .update(schema.studySessions)
       .set({
         timerState: targetState,
@@ -416,7 +540,12 @@ export async function transitionTimerSession(
         endedAt: targetState === "stopped" ? new Date() : existing.endedAt,
         lastHeartbeatAt: new Date(),
       })
-      .where(eq(schema.studySessions.id, sessionId))
+      .where(
+        and(
+          eq(schema.studySessions.id, sessionId),
+          eq(schema.studySessions.userId, userId)
+        )
+      )
       .returning();
 
     if (targetState === "stopped" && existing.taskId && finalSeconds >= 60) {
@@ -435,112 +564,145 @@ export async function transitionTimerSession(
             lastSessionAt: new Date(),
             updatedAt: new Date(),
           })
-          .where(eq(schema.studyTasks.id, task.id));
+          .where(
+            and(
+              eq(schema.studyTasks.id, task.id),
+              eq(schema.studyTasks.userId, userId)
+            )
+          );
         await recalculatePlanRollups(tx, userId, task.planId);
       }
     }
 
-    return updated;
+    return row;
   });
+
+  await invalidateUserOverviewCaches(userId, false);
+  return updated;
 }
 
 export async function getAnalyticsSummary(userId: string) {
-  const [plans, sprints, tasks, sessions, practice, subjectsList, days] =
-    await Promise.all([
-      db.select().from(schema.studyPlans).where(eq(schema.studyPlans.userId, userId)),
-      db
-        .select()
-        .from(schema.weeklySprints)
-        .where(eq(schema.weeklySprints.userId, userId))
-        .orderBy(asc(schema.weeklySprints.sprintNo)),
-      db.select().from(schema.studyTasks).where(eq(schema.studyTasks.userId, userId)),
-      db
-        .select()
-        .from(schema.studySessions)
-        .where(eq(schema.studySessions.userId, userId))
-        .orderBy(desc(schema.studySessions.startedAt)),
-      db
-        .select()
-        .from(schema.practiceRecords)
-        .where(eq(schema.practiceRecords.userId, userId)),
-      db.select().from(schema.subjects).orderBy(asc(schema.subjects.displayOrder)),
-      db.select().from(schema.studyDays).where(eq(schema.studyDays.userId, userId)),
-    ]);
+  return await cacheGetOrSet(
+    RedisKeys.userAnalytics(userId),
+    { ttlSeconds: 120, swrSeconds: 30 },
+    async () => {
+      const [plans, sprints, tasks, sessions, practice, subjectsCatalog, days] =
+        await Promise.all([
+          db
+            .select({ id: schema.studyPlans.id })
+            .from(schema.studyPlans)
+            .where(eq(schema.studyPlans.userId, userId)),
+          db
+            .select()
+            .from(schema.weeklySprints)
+            .where(eq(schema.weeklySprints.userId, userId))
+            .orderBy(asc(schema.weeklySprints.sprintNo)),
+          db
+            .select({
+              id: schema.studyTasks.id,
+              subjectId: schema.studyTasks.subjectId,
+              sprintId: schema.studyTasks.sprintId,
+              status: schema.studyTasks.status,
+              estMinutes: schema.studyTasks.estMinutes,
+              actualMinutes: schema.studyTasks.actualMinutes,
+            })
+            .from(schema.studyTasks)
+            .where(eq(schema.studyTasks.userId, userId)),
+          db
+            .select()
+            .from(schema.studySessions)
+            .where(eq(schema.studySessions.userId, userId))
+            .orderBy(desc(schema.studySessions.startedAt))
+            .limit(200),
+          db
+            .select({
+              isCorrect: schema.practiceRecords.isCorrect,
+              difficulty: schema.practiceRecords.difficulty,
+            })
+            .from(schema.practiceRecords)
+            .where(eq(schema.practiceRecords.userId, userId)),
+          getAllSubjectsWithTopics(),
+          db
+            .select({ status: schema.studyDays.status })
+            .from(schema.studyDays)
+            .where(eq(schema.studyDays.userId, userId)),
+        ]);
 
-  const totalTasks = tasks.length;
-  const completedTasks = tasks.filter((t) => t.status === "completed").length;
-  const skippedTasks = tasks.filter((t) => t.status === "skipped").length;
-  const missedDaysCount = days.filter((d) => d.status === "missed").length;
-  const backlogTasksCount = tasks.filter((t) => t.status === "backlog").length;
+      const totalTasks = tasks.length;
+      const completedTasks = tasks.filter((t) => t.status === "completed").length;
+      const skippedTasks = tasks.filter((t) => t.status === "skipped").length;
+      const missedDaysCount = days.filter((d) => d.status === "missed").length;
+      const backlogTasksCount = tasks.filter((t) => t.status === "backlog").length;
 
-  const subjectBreakdown = subjectsList
-    .map((sub) => {
-      const subTasks = tasks.filter((t) => t.subjectId === sub.id);
-      if (subTasks.length === 0) return null;
-      const done = subTasks.filter((t) => t.status === "completed").length;
-      const estHours = Number(
-        (subTasks.reduce((s, t) => s + t.estMinutes, 0) / 60).toFixed(1)
-      );
-      const actualHours = Number(
-        (subTasks.reduce((s, t) => s + t.actualMinutes, 0) / 60).toFixed(1)
-      );
-      return {
-        subjectId: sub.id,
-        subjectName: sub.name,
-        totalTasks: subTasks.length,
-        completedTasks: done,
-        completionPercent: Math.round((done / subTasks.length) * 100),
-        estHours,
-        actualHours,
+      const subjectBreakdown = subjectsCatalog
+        .map((sub) => {
+          const subTasks = tasks.filter((t) => t.subjectId === sub.id);
+          if (subTasks.length === 0) return null;
+          const done = subTasks.filter((t) => t.status === "completed").length;
+          const estHours = Number(
+            (subTasks.reduce((s, t) => s + t.estMinutes, 0) / 60).toFixed(1)
+          );
+          const actualHours = Number(
+            (subTasks.reduce((s, t) => s + t.actualMinutes, 0) / 60).toFixed(1)
+          );
+          return {
+            subjectId: sub.id,
+            subjectName: sub.name,
+            totalTasks: subTasks.length,
+            completedTasks: done,
+            completionPercent: Math.round((done / subTasks.length) * 100),
+            estHours,
+            actualHours,
+          };
+        })
+        .filter((x): x is NonNullable<typeof x> => x !== null);
+
+      const weeklyPerformance = sprints.map((sp) => {
+        const spTasks = tasks.filter((t) => t.sprintId === sp.id);
+        const done = spTasks.filter((t) => t.status === "completed").length;
+        return {
+          sprintLabel: `Sprint ${sp.sprintNo}`,
+          plannedHours: Number((sp.totalEstMinutes / 60).toFixed(1)),
+          actualHours: Number((sp.totalActualMinutes / 60).toFixed(1)),
+          completedTasks: done,
+          totalTasks: spTasks.length,
+        };
+      });
+
+      const correctCount = practice.filter((p) => p.isCorrect).length;
+      const practiceStats = {
+        totalSolved: practice.length,
+        correctCount,
+        accuracyPercent:
+          practice.length > 0
+            ? Math.round((correctCount / practice.length) * 100)
+            : 0,
+        byDifficulty: {
+          easy: practice.filter((p) => p.difficulty === "easy").length,
+          medium: practice.filter((p) => p.difficulty === "medium").length,
+          hard: practice.filter((p) => p.difficulty === "hard").length,
+        },
       };
-    })
-    .filter((x): x is NonNullable<typeof x> => x !== null);
 
-  const weeklyPerformance = sprints.map((sp) => {
-    const spTasks = tasks.filter((t) => t.sprintId === sp.id);
-    const done = spTasks.filter((t) => t.status === "completed").length;
-    return {
-      sprintLabel: `Sprint ${sp.sprintNo}`,
-      plannedHours: Number((sp.totalEstMinutes / 60).toFixed(1)),
-      actualHours: Number((sp.totalActualMinutes / 60).toFixed(1)),
-      completedTasks: done,
-      totalTasks: spTasks.length,
-    };
-  });
-
-  const practiceStats = {
-    totalSolved: practice.length,
-    correctCount: practice.filter((p) => p.isCorrect).length,
-    accuracyPercent:
-      practice.length > 0
-        ? Math.round(
-            (practice.filter((p) => p.isCorrect).length / practice.length) * 100
-          )
-        : 0,
-    byDifficulty: {
-      easy: practice.filter((p) => p.difficulty === "easy").length,
-      medium: practice.filter((p) => p.difficulty === "medium").length,
-      hard: practice.filter((p) => p.difficulty === "hard").length,
-    },
-  };
-
-  return {
-    plansCount: plans.length,
-    overallCompletionPercent:
-      totalTasks > 0 ? Math.round((completedTasks / totalTasks) * 100) : 0,
-    completedTasks,
-    totalTasks,
-    skippedTasks,
-    missedDaysCount,
-    backlogTasksCount,
-    totalTimerHours: Number(
-      (sessions.reduce((s, x) => s + x.activeSeconds, 0) / 3600).toFixed(1)
-    ),
-    subjectBreakdown,
-    weeklyPerformance,
-    practiceStats,
-    recentSessions: sessions.slice(0, 15),
-  };
+      return {
+        plansCount: plans.length,
+        overallCompletionPercent:
+          totalTasks > 0 ? Math.round((completedTasks / totalTasks) * 100) : 0,
+        completedTasks,
+        totalTasks,
+        skippedTasks,
+        missedDaysCount,
+        backlogTasksCount,
+        totalTimerHours: Number(
+          (sessions.reduce((s, x) => s + x.activeSeconds, 0) / 3600).toFixed(1)
+        ),
+        subjectBreakdown,
+        weeklyPerformance,
+        practiceStats,
+        recentSessions: sessions.slice(0, 15),
+      };
+    }
+  );
 }
 
 export async function getUserSettings(userId: string) {
@@ -557,7 +719,7 @@ export async function updateUserSettings(
   userId: string,
   input: z.infer<typeof UserSettingsSchema>
 ) {
-  return db.transaction(async (tx) => {
+  const res = await db.transaction(async (tx) => {
     const [profile] = await tx
       .update(schema.profiles)
       .set({
@@ -603,4 +765,7 @@ export async function updateUserSettings(
 
     return { profile, prefs };
   });
+
+  await invalidateUserPreferencesCaches(userId);
+  return res;
 }

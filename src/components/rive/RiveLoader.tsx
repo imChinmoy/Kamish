@@ -1,8 +1,16 @@
 "use client";
 
 import * as React from "react";
-import { useRive, useStateMachineInput } from "@rive-app/react-canvas";
+import { RuntimeLoader, useRive, useStateMachineInput } from "@rive-app/react-canvas";
 import type { RiveStateInputs } from "./RiveProvider";
+
+let loaderWasmConfigured = false;
+function ensureRiveWasm() {
+  if (!loaderWasmConfigured && typeof window !== "undefined") {
+    RuntimeLoader.setWasmUrl("/rive/rive.wasm");
+    loaderWasmConfigured = true;
+  }
+}
 
 interface RiveCanvasRuntimeProps {
   src: string;
@@ -23,6 +31,8 @@ export function RiveCanvasRuntime({
   isVisible,
   className,
 }: RiveCanvasRuntimeProps) {
+  ensureRiveWasm();
+
   const { rive, RiveComponent } = useRive({
     src,
     stateMachines: stateMachine,
@@ -48,6 +58,16 @@ export function RiveCanvasRuntime({
   }, [rive, isVisible, reducedMotion]);
 
   React.useEffect(() => {
+    return () => {
+      try {
+        rive?.cleanup?.();
+      } catch {
+        // ignore unmount cleanup errors
+      }
+    };
+  }, [rive]);
+
+  React.useEffect(() => {
     if (progressInput && inputs.progress !== undefined) progressInput.value = inputs.progress;
     if (isCompletedInput && inputs.isCompleted !== undefined) {
       isCompletedInput.value = inputs.isCompleted;
@@ -71,7 +91,13 @@ export function RiveCanvasRuntime({
     themeModeInput,
     difficultyInput,
     moodInput,
-    inputs,
+    inputs.progress,
+    inputs.isCompleted,
+    inputs.isActive,
+    inputs.isLoading,
+    inputs.isCelebrating,
+    inputs.difficulty,
+    inputs.companionMood,
     themeModeIndex,
   ]);
 

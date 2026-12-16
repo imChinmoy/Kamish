@@ -46,7 +46,10 @@ export async function GET(request: Request) {
 }
 
 export async function POST(request: Request) {
-  const ctx = await requireApiContext();
+  const ctx = await requireApiContext({
+    request,
+    maxBodyBytes: 65_536,
+  });
   if (!ctx.ok) return ctx.response;
 
   try {
@@ -61,6 +64,6 @@ export async function POST(request: Request) {
     });
     return NextResponse.json(result);
   } catch (err) {
-    return serverErrorResponse(err, "AI mentor request failed.");
+    return serverErrorResponse(err, "AI mentor request failed.", ctx.requestId);
   }
 }

@@ -4,6 +4,7 @@ import { db, schema } from "@/lib/db";
 import { requireApiContext, serverErrorResponse, validationErrorResponse } from "@/lib/api/response";
 import { ensureProfileRecord } from "@/lib/auth/session";
 import { SavedItemToggleSchema } from "@/lib/validations/kamish";
+import { invalidateUserOverviewCaches } from "@/lib/redis";
 
 export async function GET() {
   const ctx = await requireApiContext();
@@ -23,7 +24,11 @@ export async function GET() {
 }
 
 export async function POST(request: Request) {
-  const ctx = await requireApiContext();
+  const ctx = await requireApiContext({
+    request,
+    rateLimitScope: "write_mutation",
+    maxBodyBytes: 16_384,
+  });
   if (!ctx.ok) return ctx.response;
 
   try {
@@ -41,7 +46,15 @@ export async function POST(request: Request) {
     });
 
     if (existing) {
-      await db.delete(schema.userSavedItems).where(eq(schema.userSavedItems.id, existing.id));
+      await db
+        .delete(schema.userSavedItems)
+        .where(
+          and(
+            eq(schema.userSavedItems.id, existing.id),
+            eq(schema.userSavedItems.userId, ctx.user.id)
+          )
+        );
+      await invalidateUserOverviewCaches(ctx.user.id, false);
       return NextResponse.json({ saved: false });
     }
 
@@ -52,6 +65,7 @@ export async function POST(request: Request) {
       title: parsed.data.title,
       href: parsed.data.href,
     });
+    await invalidateUserOverviewCaches(ctx.user.id, false);
     return NextResponse.json({ saved: true });
   } catch (err) {
     return serverErrorResponse(err, "Failed to update saved bookmark.");
